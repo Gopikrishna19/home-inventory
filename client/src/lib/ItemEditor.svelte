@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { errorMessage, request, type Cabinet, type Item } from './api'
+  import { errorMessage, request, type Cabinet, type CabinetDetail, type Item } from './api'
 
   let { itemId }: { itemId?: string } = $props()
   let cabinets = $state<Cabinet[]>([])
@@ -8,6 +8,11 @@
   let notes = $state('')
   let quantity = $state<number | undefined>(1)
   let cabinetId = $state('')
+  let originalCabinetId = $state('')
+  let originalItemName = $state('')
+  let originalCabinet = $derived(cabinets.find((cabinet) => cabinet.id === originalCabinetId))
+  let doors = $state<CabinetDetail['doors']>([])
+  let doorId = $state('')
   let loading = $state(true)
   let loadFailed = $state(false)
   let saving = $state(false)
@@ -22,9 +27,13 @@
         notes = item.notes ?? ''
         quantity = item.quantity
         cabinetId = item.cabinetId
+        originalCabinetId = item.cabinetId
+        originalItemName = item.name
+        doorId = item.doorId ?? ''
       } else {
         cabinetId = cabinets[0]?.id ?? ''
       }
+      if (cabinetId) doors = (await request<CabinetDetail>(`/cabinets/${encodeURIComponent(cabinetId)}`)).doors
     } catch (caught) {
       error = errorMessage(caught)
       loadFailed = true
@@ -35,8 +44,8 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault()
-    if (!name.trim() || !cabinetId || quantity === undefined || !Number.isInteger(quantity) || quantity < 1) {
-      error = 'Enter a name, cabinet, and a quantity of at least one.'
+    if (!name.trim() || !cabinetId || quantity === undefined || !Number.isInteger(quantity) || quantity < 0) {
+      error = 'Enter a name, cabinet, and a non-negative quantity.'
       return
     }
     saving = true
@@ -44,13 +53,29 @@
     try {
       await request(itemId ? `/items/${encodeURIComponent(itemId)}` : '/items', {
         method: itemId ? 'PUT' : 'POST',
-        body: JSON.stringify({ name, notes: notes || null, quantity, cabinetId }),
+        body: JSON.stringify({ name, notes: notes || null, quantity, cabinetId, doorId: doorId || null }),
       })
-      window.location.hash = '/inventory'
+      window.location.hash = `/cabinets/${cabinetId}`
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
       saving = false
+    }
+
+  }
+
+  async function changeCabinet(event: Event) {
+    const selectedCabinetId = (event.currentTarget as HTMLSelectElement).value
+    cabinetId = selectedCabinetId
+    doorId = ''
+    try {
+      const selectedDoors = (await request<CabinetDetail>(`/cabinets/${encodeURIComponent(selectedCabinetId)}`)).doors
+      if (cabinetId === selectedCabinetId) doors = selectedDoors
+    } catch (caught) {
+      if (cabinetId === selectedCabinetId) {
+        doors = []
+        error = errorMessage(caught)
+      }
     }
   }
 
@@ -60,7 +85,7 @@
     error = ''
     try {
       await request(`/items/${encodeURIComponent(itemId)}`, { method: 'DELETE' })
-      window.location.hash = '/inventory'
+      window.location.hash = `/cabinets/${cabinetId}`
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
@@ -69,9 +94,17 @@
   }
 </script>
 
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+  <ol>
+    <li><a href="#/">Home</a></li>
+    {#if originalCabinet}
+      <li><a href="#/cabinets/{originalCabinet.id}">{originalCabinet.name}</a></li>
+    {/if}
+    <li aria-current="page">{itemId ? (originalItemName || 'Item') : 'Add item'}</li>
+  </ol>
+</nav>
 <div class="page-title">
-  <div><p class="eyebrow">Inventory</p><h1>{itemId ? 'Edit item' : 'Add an item'}</h1></div>
-  <a class="text-link" href="#/inventory">Back to inventory</a>
+  <h1>{itemId ? 'Edit item' : 'Add an item'}</h1>
 </div>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if loading}
@@ -86,11 +119,16 @@
       <label for="item-name">Name</label>
       <input id="item-name" bind:value={name} maxlength="200" required />
       <label for="item-cabinet">Cabinet</label>
-      <select id="item-cabinet" bind:value={cabinetId} required>
+      <select id="item-cabinet" bind:value={cabinetId} onchange={changeCabinet} required>
         {#each cabinets as cabinet (cabinet.id)}<option value={cabinet.id}>{cabinet.name}</option>{/each}
       </select>
+      <label for="item-door">Door</label>
+      <select id="item-door" bind:value={doorId}>
+        <option value="">No door</option>
+        {#each doors as door (door.id)}<option value={door.id}>{door.label}</option>{/each}
+      </select>
       <label for="item-quantity">Quantity</label>
-      <input id="item-quantity" type="number" bind:value={quantity} min="1" max="1000000" step="1" required />
+      <input id="item-quantity" type="number" bind:value={quantity} min="0" max="1000000" step="1" required />
       <label for="item-notes">Placement notes <span class="muted">(optional)</span></label>
       <textarea id="item-notes" bind:value={notes} maxlength="2000" rows="3" placeholder="For example: top shelf, behind the blender"></textarea>
       <div class="button-row">

@@ -1,6 +1,8 @@
 # Home Inventory
 
-An online-only home inventory app. This first milestone supports cabinets and items, including searching item names and placement notes.
+An online-only home inventory app. Browse cabinets as cards, manage items in door lists or the renameable default area, and search item names and placement notes across cabinets. Items with a quantity of zero are shown as out of stock.
+
+Select items across a cabinet's lists and use Move to choose a destination cabinet and list. Notes and quantities are preserved. Cross-cabinet moves are recorded in the database; moves between lists in the same cabinet are not.
 
 ## Requirements
 

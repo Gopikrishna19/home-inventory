@@ -2,7 +2,14 @@ export type Cabinet = {
   id: string
   name: string
   notes: string | null
+  defaultListName: string
   _count?: { items: number }
+}
+
+export type Door = {
+  id: string
+  label: string
+  cabinetId: string
 }
 
 export type Item = {
@@ -11,12 +18,15 @@ export type Item = {
   notes: string | null
   quantity: number
   cabinetId: string
+  doorId: string | null
+  door: Door | null
   cabinet: Cabinet
   updatedAt: string
 }
 
+export type CabinetDetail = Cabinet & { doors: Door[]; items: Item[] }
 export type CabinetInput = { name: string; notes: string | null }
-export type ItemInput = CabinetInput & { quantity: number; cabinetId: string }
+export type ItemInput = CabinetInput & { quantity: number; cabinetId: string; doorId?: string | null }
 
 export async function request<Result>(path: string, options?: RequestInit): Promise<Result> {
   const response = await fetch(`/api${path}`, {

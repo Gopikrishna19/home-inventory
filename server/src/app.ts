@@ -3,9 +3,12 @@ import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 import { PrismaClient, Prisma } from '../generated/prisma/client.ts'
 
 type CabinetBody = { name: string; notes?: string | null }
-type ItemBody = { name: string; notes?: string | null; quantity: number; cabinetId: string }
+type ItemBody = { name: string; notes?: string | null; quantity: number; cabinetId: string; doorId?: string | null }
 type ItemQuery = { q?: string }
 type IdParams = { id: string }
+type DoorParams = { cabinetId: string; doorId: string }
+type DoorBody = { label: string }
+type MoveBody = { itemIds: string[]; sourceCabinetId: string; destinationCabinetId: string; destinationDoorId: string | null }
 
 const nameSchema = { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' }
 const notesSchema = { anyOf: [{ type: 'string', maxLength: 2000 }, { type: 'null' }] }
@@ -15,6 +18,23 @@ const cabinetSchema = {
   required: ['name'],
   properties: { name: nameSchema, notes: notesSchema },
 }
+const doorSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['label'],
+  properties: { label: nameSchema },
+}
+const moveSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['itemIds', 'sourceCabinetId', 'destinationCabinetId', 'destinationDoorId'],
+  properties: {
+    itemIds: { type: 'array', minItems: 1, maxItems: 1000, uniqueItems: true, items: { type: 'string', minLength: 1 } },
+    sourceCabinetId: { type: 'string', minLength: 1 },
+    destinationCabinetId: { type: 'string', minLength: 1 },
+    destinationDoorId: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'null' }] },
+  },
+}
 const itemSchema = {
   type: 'object',
   additionalProperties: false,
@@ -22,8 +42,9 @@ const itemSchema = {
   properties: {
     name: nameSchema,
     notes: notesSchema,
-    quantity: { type: 'integer', minimum: 1, maximum: 1000000 },
+    quantity: { type: 'integer', minimum: 0, maximum: 1000000 },
     cabinetId: { type: 'string', minLength: 1 },
+    doorId: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'null' }] },
   },
 }
 
@@ -36,6 +57,7 @@ export function createApp(databaseUrl: string) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2025') return reply.code(404).send({ message: 'Record not found.' })
       if (error.code === 'P2003') return reply.code(409).send({ message: 'This record is still in use.' })
+      if (error.code === 'P2002') return reply.code(409).send({ message: 'A door with that name already exists in this cabinet.' })
     }
     if (error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number' && error.statusCode < 500) {
       return reply.code(error.statusCode).send({ message: error.message })
@@ -48,7 +70,13 @@ export function createApp(databaseUrl: string) {
     orderBy: { name: 'asc' }, include: { _count: { select: { items: true } } },
   }))
   app.get<{ Params: IdParams }>('/api/cabinets/:id', async (request, reply) => {
-    const cabinet = await prisma.cabinet.findUnique({ where: { id: request.params.id } })
+    const cabinet = await prisma.cabinet.findUnique({
+      where: { id: request.params.id },
+      include: {
+        doors: { orderBy: { label: 'asc' } },
+        items: { orderBy: { name: 'asc' }, include: { cabinet: true, door: true } },
+      },
+    })
     return cabinet ?? reply.code(404).send({ message: 'Cabinet not found.' })
   })
   app.post<{ Body: CabinetBody }>('/api/cabinets', { schema: { body: cabinetSchema } }, async (request, reply) => {
@@ -67,31 +95,154 @@ export function createApp(databaseUrl: string) {
     await prisma.cabinet.delete({ where: { id: request.params.id } })
     return reply.code(204).send()
   })
+  app.patch<{ Params: IdParams; Body: DoorBody }>('/api/cabinets/:id/default-list', { schema: { body: doorSchema } }, async (request) => {
+    return prisma.cabinet.update({
+      where: { id: request.params.id },
+      data: { defaultListName: request.body.label.trim() },
+    })
+  })
+  app.post<{ Params: IdParams; Body: DoorBody }>('/api/cabinets/:id/doors', { schema: { body: doorSchema } }, async (request, reply) => {
+    const door = await prisma.door.create({ data: { label: request.body.label.trim(), cabinetId: request.params.id } })
+    return reply.code(201).send(door)
+  })
+  app.put<{ Params: DoorParams; Body: DoorBody }>('/api/cabinets/:cabinetId/doors/:doorId', { schema: { body: doorSchema } }, async (request) => {
+    return prisma.door.update({
+      where: { id: request.params.doorId, cabinetId: request.params.cabinetId },
+      data: { label: request.body.label.trim() },
+    })
+  })
+  app.delete<{ Params: DoorParams }>('/api/cabinets/:cabinetId/doors/:doorId', async (request, reply) => {
+    await prisma.door.delete({ where: { id: request.params.doorId, cabinetId: request.params.cabinetId } })
+    return reply.code(204).send()
+  })
 
   app.get<{ Querystring: ItemQuery }>('/api/items', async (request) => {
     const query = request.query.q?.trim()
     return prisma.item.findMany({
       where: query ? { OR: [{ name: { contains: query } }, { notes: { contains: query } }] } : undefined,
       orderBy: { name: 'asc' },
-      include: { cabinet: true },
+      include: { cabinet: true, door: true },
     })
   })
   app.get<{ Params: IdParams }>('/api/items/:id', async (request, reply) => {
-    const item = await prisma.item.findUnique({ where: { id: request.params.id }, include: { cabinet: true } })
+    const item = await prisma.item.findUnique({ where: { id: request.params.id }, include: { cabinet: true, door: true } })
     return item ?? reply.code(404).send({ message: 'Item not found.' })
   })
   app.post<{ Body: ItemBody }>('/api/items', { schema: { body: itemSchema } }, async (request, reply) => {
-    const item = await prisma.item.create({
-      data: { ...request.body, name: request.body.name.trim(), notes: request.body.notes?.trim() || null },
-      include: { cabinet: true },
+    const item = await prisma.$transaction(async (transaction) => {
+      if (request.body.doorId && !await transaction.door.findFirst({
+        where: { id: request.body.doorId, cabinetId: request.body.cabinetId },
+      })) {
+        throw Object.assign(new Error('The door must belong to the selected cabinet.'), { statusCode: 400 })
+      }
+      return transaction.item.create({
+        data: { ...request.body, name: request.body.name.trim(), notes: request.body.notes?.trim() || null },
+        include: { cabinet: true, door: true },
+      })
     })
     return reply.code(201).send(item)
   })
+  app.post<{ Body: { items: ItemBody[] } }>('/api/items/bulk', {
+    schema: {
+      body: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['items'],
+        properties: { items: { type: 'array', minItems: 1, maxItems: 100, items: itemSchema } },
+      },
+    },
+  }, async (request, reply) => {
+    const items = await prisma.$transaction(async (transaction) => {
+      const created = []
+      for (const item of request.body.items) {
+        if (item.doorId && !await transaction.door.findFirst({
+          where: { id: item.doorId, cabinetId: item.cabinetId },
+        })) {
+          throw Object.assign(new Error('The door must belong to the selected cabinet.'), { statusCode: 400 })
+        }
+        created.push(await transaction.item.create({
+          data: { ...item, name: item.name.trim(), notes: item.notes?.trim() || null },
+          include: { cabinet: true, door: true },
+        }))
+      }
+      return created
+    })
+    return reply.code(201).send(items)
+  })
+  app.post<{ Body: MoveBody }>('/api/items/move', { schema: { body: moveSchema } }, async (request) => {
+    const { itemIds, sourceCabinetId, destinationCabinetId, destinationDoorId } = request.body
+    return prisma.$transaction(async (transaction) => {
+      const destination = await transaction.cabinet.findUnique({ where: { id: destinationCabinetId } })
+      if (!destination) {
+        throw Object.assign(new Error('The destination cabinet no longer exists.'), { statusCode: 404 })
+      }
+      if (destinationDoorId && !await transaction.door.findFirst({
+        where: { id: destinationDoorId, cabinetId: destinationCabinetId },
+      })) {
+        throw Object.assign(new Error('The door must belong to the destination cabinet.'), { statusCode: 400 })
+      }
+      const items = await transaction.item.findMany({ where: { id: { in: itemIds }, cabinetId: sourceCabinetId } })
+      if (items.length !== itemIds.length) {
+        throw Object.assign(new Error('Some selected items are no longer in this cabinet. Refresh and try again.'), { statusCode: 409 })
+      }
+      await transaction.item.updateMany({
+        where: { id: { in: itemIds }, cabinetId: sourceCabinetId },
+        data: { cabinetId: destinationCabinetId, doorId: destinationDoorId },
+      })
+      if (sourceCabinetId !== destinationCabinetId) {
+        await transaction.inventoryLog.createMany({
+          data: items.map((item) => ({
+            itemId: item.id,
+            itemName: item.name,
+            fromCabinetId: sourceCabinetId,
+            toCabinetId: destinationCabinetId,
+            action: 'move',
+          })),
+        })
+      }
+      return {
+        items: await transaction.item.findMany({
+          where: { id: { in: itemIds } },
+          include: { cabinet: true, door: true },
+        }),
+      }
+    })
+  })
+  app.patch<{ Params: IdParams; Body: { name: string } }>('/api/items/:id/name', {
+    schema: {
+      body: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: nameSchema } },
+    },
+  }, async (request) => prisma.item.update({
+    where: { id: request.params.id },
+    data: { name: request.body.name.trim() },
+    include: { cabinet: true, door: true },
+  }))
   app.put<{ Params: IdParams; Body: ItemBody }>('/api/items/:id', { schema: { body: itemSchema } }, async (request) => {
-    return prisma.item.update({
-      where: { id: request.params.id },
-      data: { ...request.body, name: request.body.name.trim(), notes: request.body.notes?.trim() || null },
-      include: { cabinet: true },
+    return prisma.$transaction(async (transaction) => {
+      const existing = await transaction.item.findUniqueOrThrow({ where: { id: request.params.id } })
+      const doorId = request.body.doorId === undefined
+        ? (existing.cabinetId === request.body.cabinetId ? existing.doorId : null)
+        : request.body.doorId
+      if (doorId && !await transaction.door.findFirst({ where: { id: doorId, cabinetId: request.body.cabinetId } })) {
+        throw Object.assign(new Error('The door must belong to the selected cabinet.'), { statusCode: 400 })
+      }
+      const updated = await transaction.item.update({
+        where: { id: request.params.id },
+        data: { ...request.body, doorId, name: request.body.name.trim(), notes: request.body.notes?.trim() || null },
+        include: { cabinet: true, door: true },
+      })
+      if (existing.cabinetId !== updated.cabinetId) {
+        await transaction.inventoryLog.create({
+          data: {
+            itemId: existing.id,
+            itemName: updated.name,
+            fromCabinetId: existing.cabinetId,
+            toCabinetId: updated.cabinetId,
+            action: 'move',
+          },
+        })
+      }
+      return updated
     })
   })
   app.delete<{ Params: IdParams }>('/api/items/:id', async (request, reply) => {

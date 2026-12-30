@@ -8,10 +8,22 @@ datasource db {
 }
 
 model Cabinet {
-  id    String  @id @default(uuid())
-  name  String
-  notes String?
-  items Item[]
+  id              String  @id @default(uuid())
+  name            String
+  notes           String?
+  defaultListName String  @default("Counter")
+  doors           Door[]
+  items           Item[]
+}
+
+model Door {
+  id        String  @id @default(uuid())
+  label     String
+  cabinetId String
+  cabinet   Cabinet @relation(fields: [cabinetId], references: [id], onDelete: Cascade)
+  items     Item[]
+
+  @@unique([cabinetId, label])
 }
 
 model Item {
@@ -21,5 +33,19 @@ model Item {
   quantity  Int      @default(1)
   cabinetId String
   cabinet   Cabinet  @relation(fields: [cabinetId], references: [id], onDelete: Restrict)
+  doorId    String?
+  door      Door?    @relation(fields: [doorId], references: [id], onDelete: SetNull)
   updatedAt DateTime @updatedAt
+  logs      InventoryLog[]
+}
+
+model InventoryLog {
+  id            Int      @id @default(autoincrement())
+  itemId        String?
+  item          Item?    @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  itemName      String
+  fromCabinetId String
+  toCabinetId   String
+  action        String
+  createdAt     DateTime @default(now())
 }

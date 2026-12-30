@@ -101,8 +101,8 @@
           <li>
             <div><strong>{cabinet.name}</strong><p class="muted">{cabinet._count?.items ?? 0} items{cabinet.notes ? ` · ${cabinet.notes}` : ''}</p></div>
             <div class="button-row">
-              <button class="secondary small" type="button" onclick={() => edit(cabinet)}>Edit</button>
-              <button class="danger small" type="button" onclick={() => remove(cabinet)}>Delete</button>
+              <button class="icon-action" type="button" onclick={() => edit(cabinet)} aria-label="Edit {cabinet.name}" title="Edit {cabinet.name}"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>
+              <button class="icon-action" type="button" onclick={() => remove(cabinet)} aria-label="Delete {cabinet.name}" title="Delete {cabinet.name}"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
             </div>
           </li>
         {/each}
