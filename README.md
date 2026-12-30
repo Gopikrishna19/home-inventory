@@ -4,6 +4,8 @@ An online-only home inventory app. Browse cabinets as cards, manage items in doo
 
 Select items across a cabinet's lists and use Move to choose a destination cabinet and list. Notes and quantities are preserved. Cross-cabinet moves are recorded in the database; moves between lists in the same cabinet are not.
 
+Select a list card to copy its `inventory://` location link. The default list uses a cabinet-only link; a door's link includes its door ID. Scanning and opening these links in the app are not implemented yet.
+
 ## Requirements
 
 - Node.js 22.18+ (or 24.11+ / 26+) and npm

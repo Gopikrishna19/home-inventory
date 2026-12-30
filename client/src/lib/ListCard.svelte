@@ -2,12 +2,13 @@
   import { errorMessage, request, type Item } from './api'
   import ItemRow from './ItemRow.svelte'
 
-  let { cabinetId, doorId, title, items, selectedIds, onAdd, onUpdate, onDelete, onSelect, onRename, onRemove }: {
+  let { cabinetId, doorId, title, items, selectedIds, disabled, onAdd, onUpdate, onDelete, onSelect, onRename, onRemove }: {
     cabinetId: string
     doorId: string | null
     title: string
     items: Item[]
     selectedIds: string[]
+    disabled: boolean
     onAdd: (items: Item[]) => void
     onUpdate: (item: Item) => void
     onDelete: (itemId: string) => void
@@ -20,6 +21,39 @@
   let pasteDraft = $state('')
   let pending = $state(false)
   let error = $state('')
+  let locationDialog: HTMLDialogElement
+  let copied = $state(false)
+  let copyError = $state('')
+
+  const locationUri = $derived.by(() => {
+    const url = new URL('inventory://home.shelf/')
+    url.searchParams.set('cabinet', cabinetId)
+    if (doorId) url.searchParams.set('door', doorId)
+    return url.toString()
+  })
+
+  function openLocation() {
+    if (!disabled) locationDialog.showModal()
+  }
+
+  function openLocationFromCard(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.closest('button, a, input, textarea, select, label, dialog')) return
+    const selection = window.getSelection()
+    if (selection && !selection.isCollapsed) return
+    openLocation()
+  }
+
+  async function copyLocation() {
+    copied = false
+    copyError = ''
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Copy is unavailable here. Select the link and copy it manually.')
+      await navigator.clipboard.writeText(locationUri)
+      copied = true
+    } catch (caught) {
+      copyError = errorMessage(caught)
+    }
+  }
 
   async function addItems(names: string[]) {
     const cleaned = names.map((name) => name.trim()).filter(Boolean)
@@ -111,9 +145,9 @@
   }
 </script>
 
-<section class="list-card">
+<section class="list-card" role="presentation" onclick={openLocationFromCard}>
   <div class="list-card-heading">
-    <h2>{title}</h2>
+    <h2><button class="list-card-title" type="button" onclick={openLocation} aria-label="Share link for {title}">{title}</button></h2>
     <div class="list-actions">
       <button class="icon-action" type="button" onclick={rename} aria-label="Rename {title}" title="Rename {title}"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>
       {#if doorId}<button class="icon-action" type="button" onclick={remove} aria-label="Delete {title}" title="Delete {title}"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>{/if}
@@ -134,4 +168,17 @@
     <textarea id="paste-{doorId ?? 'default'}" bind:value={pasteDraft} disabled={pending} rows="3"></textarea>
     <button class="secondary small" type="button" disabled={pending} onclick={retryPaste}>Add pasted items</button>
   {/if}
+  <dialog bind:this={locationDialog} aria-labelledby="location-title-{doorId ?? 'default'}" onclose={() => { copied = false; copyError = '' }}>
+    <div class="location-dialog">
+      <div class="list-card-heading">
+        <h2 id="location-title-{doorId ?? 'default'}">{title}</h2>
+        <button class="icon-action" type="button" onclick={() => locationDialog.close()} aria-label="Close" title="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+      </div>
+      <label for="location-link-{doorId ?? 'default'}">{doorId ? 'Door link' : 'Cabinet link'}</label>
+      <input id="location-link-{doorId ?? 'default'}" readonly value={locationUri} onclick={(event) => event.currentTarget.select()} />
+      {#if copyError}<p class="row-error" role="alert">{copyError}</p>{/if}
+      {#if copied}<p class="muted" role="status">Link copied.</p>{/if}
+      <button type="button" onclick={copyLocation}><span class="material-symbols-outlined" aria-hidden="true">content_copy</span> Copy link</button>
+    </div>
+  </dialog>
 </section>

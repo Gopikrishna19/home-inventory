@@ -79,6 +79,8 @@ tr:last-child td { border-bottom: 0; }
 .list-card { padding: 1rem; min-width: 0; }
 .list-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .list-card-heading h2 { overflow-wrap: anywhere; margin: 0; }
+.list-card-title { border: 0; padding: 0; background: transparent; color: inherit; text-align: left; }
+.list-card-title:hover { color: #315c48; }
 .list-actions { display: flex; gap: 0.25rem; }
 .row-action { display: inline-flex; border: 0; background: transparent; padding: 0.3rem; color: #53665b; font-size: 0.8rem; cursor: pointer; text-decoration: none; }
 .row-action:hover { color: #23342b; text-decoration: underline; }
@@ -120,6 +122,11 @@ tr:last-child td { border-bottom: 0; }
 .list-grid { border: 0; padding: 0; margin: 0; min-width: 0; }
 .move-form { max-width: 28rem; margin-bottom: 1rem; }
 .move-form h2 { margin: 0; }
+dialog { width: min(28rem, calc(100% - 2rem)); border: 1px solid #dfe5df; border-radius: 0.8rem; padding: 1.25rem; color: #23342b; }
+dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.location-dialog { display: grid; gap: 0.75rem; }
+.location-dialog button:not(.icon-action) { justify-self: start; }
+.location-dialog p { margin: 0; }
 @media (max-width: 640px) {
   main { padding: 1.75rem 1rem 3rem; }
   .header-content { padding: 1rem; }

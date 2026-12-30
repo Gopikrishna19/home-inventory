@@ -252,11 +252,11 @@
   {/if}
   <fieldset class="card-grid list-grid" disabled={moveOpen} aria-label="Cabinet lists">
     <ListCard {cabinetId} doorId={null} title={cabinet.defaultListName}
-      items={cabinet.items.filter((item) => item.doorId === null)} {selectedIds}
+      items={cabinet.items.filter((item) => item.doorId === null)} {selectedIds} disabled={moveOpen}
       onAdd={addItems} onUpdate={updateItem} onDelete={deleteItem} onSelect={selectItem} onRename={renameList} onRemove={removeDoor} />
     {#each cabinet.doors as door (door.id)}
       <ListCard {cabinetId} doorId={door.id} title={door.label}
-        items={cabinet.items.filter((item) => item.doorId === door.id)} {selectedIds}
+        items={cabinet.items.filter((item) => item.doorId === door.id)} {selectedIds} disabled={moveOpen}
         onAdd={addItems} onUpdate={updateItem} onDelete={deleteItem} onSelect={selectItem} onRename={renameList} onRemove={removeDoor} />
     {/each}
   </fieldset>
