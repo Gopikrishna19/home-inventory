@@ -1,0 +1,25 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Cabinet {
+  id    String  @id @default(uuid())
+  name  String
+  notes String?
+  items Item[]
+}
+
+model Item {
+  id        String   @id @default(uuid())
+  name      String
+  notes     String?
+  quantity  Int      @default(1)
+  cabinetId String
+  cabinet   Cabinet  @relation(fields: [cabinetId], references: [id], onDelete: Restrict)
+  updatedAt DateTime @updatedAt
+}

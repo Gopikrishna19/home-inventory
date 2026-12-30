@@ -1,0 +1,7 @@
+node_modules/
+client/dist/
+server/dist/
+server/generated/
+server/prisma/*.db*
+server/.env
+.DS_Store
