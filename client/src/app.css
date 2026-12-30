@@ -11,7 +11,7 @@ button, input, select, textarea { font: inherit; }
 button, .button {
   display: inline-flex; align-items: center; justify-content: center;
   gap: 0.35rem;
-  border: 1px solid #315c48; border-radius: 0.5rem; padding: 0.7rem 1rem;
+  min-height: 2.5rem; border: 1px solid #315c48; border-radius: 0.5rem; padding: 0.5rem 1rem;
   background: #315c48; color: white; text-decoration: none; cursor: pointer;
 }
 button:disabled { opacity: 0.6; cursor: wait; }
@@ -43,7 +43,7 @@ p { line-height: 1.5; }
 .panel, .action-card, .empty, .table-wrap { background: white; border: 1px solid #e0e8e1; border-radius: 0.8rem; }
 .panel, .empty { padding: 1.4rem; }
 .home-search { margin-bottom: 1rem; }
-.search-form { display: flex; gap: 0.6rem; margin-bottom: 1.5rem; }
+.search-form { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1.5rem; }
 .home-search .search-form { margin-bottom: 0; }
 .action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; }
 .action-card { display: flex; flex-direction: column; gap: 0.5rem; padding: 1.4rem; text-decoration: none; }
@@ -109,7 +109,7 @@ tr:last-child td { border-bottom: 0; }
 .item-note { margin: 0 0 0.4rem 3.05rem; color: #66776c; font-size: 0.8rem; overflow-wrap: anywhere; }
 .new-item { border: 0; padding: 0.6rem 0.3rem; background: transparent; }
 .row-error { color: #8d2929; font-size: 0.85rem; margin: 0.3rem 0; overflow-wrap: anywhere; }
-.inline-form { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.inline-form { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .inline-form input { flex: 1; min-width: 10rem; }
 .add-cabinet { max-width: 42rem; margin-bottom: 1.5rem; }
 .breadcrumbs { margin-bottom: 1rem; }
