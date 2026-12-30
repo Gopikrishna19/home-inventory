@@ -76,7 +76,7 @@
 
 <div class="home-heading">
   <h1>Your home</h1>
-  <button type="button" class="secondary" onclick={() => { adding = !adding }}><span class="material-symbols-outlined" aria-hidden="true">add</span> Add cabinet</button>
+  <button type="button" onclick={() => { adding = !adding }}><span class="material-symbols-outlined" aria-hidden="true">add</span> Add cabinet</button>
 </div>
 <label class="sr-only" for="global-search">Search all items and notes</label>
 <input id="global-search" class="global-search" type="search" bind:value={query} oninput={search} placeholder="Search items and notes" />
