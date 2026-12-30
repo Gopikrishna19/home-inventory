@@ -18,7 +18,6 @@
 <header class="site-header">
   <div class="header-content">
     <a class="brand" href="#/">Home Inventory</a>
-    <nav aria-label="Main navigation"><a href="#/" aria-current={route === '/' ? 'page' : undefined}>Home</a></nav>
   </div>
 </header>
 <main>
