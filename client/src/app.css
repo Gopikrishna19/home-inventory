@@ -92,11 +92,12 @@ tr:last-child td { border-bottom: 0; }
 .icon-action:hover { background: #edf2ed; color: #23342b; }
 .item-list { list-style: none; margin: 0; padding: 0; }
 .list-row { display: flex; align-items: center; gap: 0.25rem; }
-.list-row .check { width: auto; margin: 0 0.25rem 0 0; accent-color: #315c48; }
+.list-row .check-target { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.5rem; height: 2.5rem; cursor: pointer; }
+.list-row .check { width: auto; margin: 0; accent-color: #315c48; }
 .list-row .item-name { min-width: 0; border: 0; padding: 0.45rem 0.3rem; background: transparent; }
 .list-row .item-name.out-of-stock { color: #66776c; text-decoration: line-through; }
 .stock-label { flex: none; color: #66776c; font-size: 0.75rem; }
-.item-note { margin: 0 0 0.4rem 1.8rem; color: #66776c; font-size: 0.8rem; overflow-wrap: anywhere; }
+.item-note { margin: 0 0 0.4rem 3.05rem; color: #66776c; font-size: 0.8rem; overflow-wrap: anywhere; }
 .new-item { border: 0; padding: 0.6rem 0.3rem; background: transparent; }
 .row-error { color: #8d2929; font-size: 0.85rem; margin: 0.3rem 0; overflow-wrap: anywhere; }
 .inline-form { display: flex; gap: 0.5rem; flex-wrap: wrap; }

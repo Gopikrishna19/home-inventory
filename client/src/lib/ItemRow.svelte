@@ -69,7 +69,9 @@
 
 <li class="list-row-wrap">
   <div class="list-row">
-    <input class="check" type="checkbox" checked={selected} aria-label="Select {item.name}" onchange={(event) => onSelect(item.id, event.currentTarget.checked)} />
+    <label class="check-target">
+      <input class="check" type="checkbox" checked={selected} aria-label="Select {item.name}" onchange={(event) => onSelect(item.id, event.currentTarget.checked)} />
+    </label>
     <input class={['item-name', { 'out-of-stock': item.quantity === 0 }]} aria-label="Name of {item.name}{item.quantity === 0 ? ', out of stock' : ''}" bind:value={draft} onblur={saveName} onkeydown={keydown} maxlength="200" />
     {#if item.quantity === 0}
       <span class="stock-label">Out of stock</span>
