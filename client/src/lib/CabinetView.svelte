@@ -1,9 +1,12 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import ListCard from './ListCard.svelte'
+  import Scanner from './Scanner.svelte'
+  import { findLocation, focusList, type Location } from './location'
   import { errorMessage, request, type Cabinet, type CabinetDetail, type Door, type Item } from './api'
 
-  let { cabinetId }: { cabinetId: string } = $props()
+  let { cabinetId, focusDoorId }: { cabinetId: string; focusDoorId?: string | null } = $props()
+  let notice = $state('')
   let cabinet = $state<CabinetDetail | null>(null)
   let selectedIds = $state<string[]>([])
   let doorName = $state('')
@@ -28,6 +31,10 @@
     } finally {
       loading = false
     }
+    if (cabinet && focusDoorId !== undefined) {
+      await tick()
+      focusList(focusDoorId)
+    }
   })
 
   function addItems(items: Item[]) {
@@ -51,6 +58,7 @@
     if (!cabinet) return
     const requestId = ++destinationRequest
     moveOpen = true
+    notice = ''
     loadingDestination = true
     destinationCabinetId = cabinetId
     destinationDoorId = ''
@@ -92,7 +100,30 @@
 
   async function moveItems(event: SubmitEvent) {
     event.preventDefault()
-    if (!cabinet || !destination || moving || loadingDestination) return
+    if (!destination || loadingDestination) return
+    try {
+      await moveTo(destinationCabinetId, destinationDoorId || null)
+    } catch (caught) {
+      error = errorMessage(caught)
+    }
+  }
+
+  async function moveToScanned(location: Location, signal: AbortSignal) {
+    const target = await findLocation(location)
+    if (signal.aborted || !moveOpen || moving) return
+    destinationRequest++
+    loadingDestination = false
+    destination = target
+    destinationCabinetId = location.cabinetId
+    destinationDoorId = location.doorId ?? ''
+    const count = selectedIds.length
+    const listName = target.doors.find((door) => door.id === location.doorId)?.label ?? target.defaultListName
+    await moveTo(location.cabinetId, location.doorId)
+    notice = `Moved ${count} ${count === 1 ? 'item' : 'items'} to ${target.name} · ${listName}.`
+  }
+
+  async function moveTo(targetCabinetId: string, targetDoorId: string | null) {
+    if (!cabinet || moving) return
     moving = true
     error = ''
     try {
@@ -101,18 +132,16 @@
         body: JSON.stringify({
           itemIds: selectedIds,
           sourceCabinetId: cabinetId,
-          destinationCabinetId,
-          destinationDoorId: destinationDoorId || null,
+          destinationCabinetId: targetCabinetId,
+          destinationDoorId: targetDoorId,
         }),
       })
       const movedItems = new Map(result.items.map((item) => [item.id, item]))
-      cabinet.items = destinationCabinetId === cabinetId
+      cabinet.items = targetCabinetId === cabinetId
         ? cabinet.items.map((item) => movedItems.get(item.id) ?? item)
         : cabinet.items.filter((item) => !movedItems.has(item.id))
       selectedIds = []
       closeMove()
-    } catch (caught) {
-      error = errorMessage(caught)
     } finally {
       moving = false
     }
@@ -219,6 +248,7 @@
       <button class="secondary" type="button" onclick={() => { addingDoor = false }}>Cancel</button>
     </form>
   {/if}
+  {#if notice}<p class="muted" role="status">{notice}</p>{/if}
   {#if selectedIds.length}
     <div class="selection-bar" role="status">
       {selectedIds.length} selected
@@ -229,6 +259,8 @@
   {#if moveOpen}
     <form class="panel move-form stack" onsubmit={moveItems}>
       <h2>Move {selectedIds.length} {selectedIds.length === 1 ? 'item' : 'items'}</h2>
+      <p class="muted">Scan the destination to move right away, or pick it below.</p>
+      <Scanner labelled disabled={moving} onScan={moveToScanned} />
       <label for="destination-cabinet">Cabinet</label>
       <select id="destination-cabinet" bind:value={destinationCabinetId} onchange={changeDestination} disabled={moving || loadingDestination}>
         {#each destinations as option (option.id)}
@@ -251,11 +283,11 @@
     </form>
   {/if}
   <fieldset class="card-grid list-grid" disabled={moveOpen} aria-label="Cabinet lists">
-    <ListCard {cabinetId} doorId={null} title={cabinet.defaultListName}
+    <ListCard {cabinetId} cabinetName={cabinet.name} doorId={null} title={cabinet.defaultListName}
       items={cabinet.items.filter((item) => item.doorId === null)} {selectedIds} disabled={moveOpen}
       onAdd={addItems} onUpdate={updateItem} onDelete={deleteItem} onSelect={selectItem} onRename={renameList} onRemove={removeDoor} />
     {#each cabinet.doors as door (door.id)}
-      <ListCard {cabinetId} doorId={door.id} title={door.label}
+      <ListCard {cabinetId} cabinetName={cabinet.name} doorId={door.id} title={door.label}
         items={cabinet.items.filter((item) => item.doorId === door.id)} {selectedIds} disabled={moveOpen}
         onAdd={addItems} onUpdate={updateItem} onDelete={deleteItem} onSelect={selectItem} onRename={renameList} onRemove={removeDoor} />
     {/each}

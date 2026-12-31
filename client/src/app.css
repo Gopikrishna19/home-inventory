@@ -125,8 +125,21 @@ tr:last-child td { border-bottom: 0; }
 dialog { width: min(28rem, calc(100% - 2rem)); border: 1px solid #dfe5df; border-radius: 0.8rem; padding: 1.25rem; color: #23342b; }
 dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 .location-dialog { display: grid; gap: 0.75rem; }
-.location-dialog button:not(.icon-action) { justify-self: start; }
+.location-dialog > button:not(.icon-action) { justify-self: start; }
 .location-dialog p { margin: 0; }
+.location-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.qr-image { width: min(16rem, 100%); justify-self: center; }
+.scan-buttons { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; }
+.scan-video { position: relative; }
+.scan-video video { display: block; width: 100%; border-radius: 0.5rem; }
+.list-card.scanned { animation: scanned 2.5s ease-out; }
+@keyframes scanned { 0%, 60% { box-shadow: 0 0 0 4px #8cc2a3; } 100% { box-shadow: 0 0 0 4px transparent; } }
+@media screen { .print-label { display: none; } }
+@media print {
+  body > :not(.print-label) { display: none !important; }
+  .print-label { margin: 0; width: 5cm; text-align: center; color: black; }
+  .print-label img { width: 100%; }
+}
 @media (max-width: 640px) {
   main { padding: 1.75rem 1rem 3rem; }
   .header-content { padding: 1rem; }

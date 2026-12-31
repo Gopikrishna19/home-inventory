@@ -4,7 +4,9 @@ An online-only home inventory app. Browse cabinets as cards, manage items in doo
 
 Select items across a cabinet's lists and use Move to choose a destination cabinet and list. Notes and quantities are preserved. Cross-cabinet moves are recorded in the database; moves between lists in the same cabinet are not.
 
-Select a list card to copy its `inventory://` location link. The default list uses a cabinet-only link; a door's link includes its door ID. Scanning and opening these links in the app are not implemented yet.
+Select a list card to write its `inventory://` location link to an NFC tag, show and print it as a QR code, or copy it. The default list uses a cabinet-only link; a door's link includes its door ID.
+
+The scan buttons in the header open the scanned cabinet and highlight its list. The scan buttons in the move form move the selected items to the scanned list immediately. Only the app's own scanner understands these links. Camera and NFC access need HTTPS (or `localhost`), and NFC works only in Chrome on Android.
 
 ## Requirements
 
@@ -40,7 +42,7 @@ Point your DuckDNS domain at the server's LAN IP, then run `cp .env.example .env
 
 Caddy serves `https://<DOMAIN>` on ports 80 and 443 (HTTP redirects to HTTPS), and the app's own port is no longer published. The certificate comes from Let's Encrypt through a DNS challenge, so no port forwarding is needed. The first start can take a few minutes; check `docker compose logs caddy` if it fails.
 
-**This milestone has no authentication.** Do not expose it to untrusted networks. Passkeys, scanning, backup sync, and PWA installation are not implemented yet.
+**This milestone has no authentication.** Do not expose it to untrusted networks. Passkeys, backup sync, and PWA installation are not implemented yet.
 
 ## Checks
 
