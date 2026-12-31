@@ -32,11 +32,13 @@ Automatic backups are enabled by default and group changes for up to five minute
 
 ```sh
 npm install
+cp server/.env.example server/.env # then set ADMIN_PASSWORD in server/.env
+chmod 600 server/.env
 npm run db:migrate
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal. In development the master password is `admin` unless `ADMIN_PASSWORD` is set. The frontend proxies API requests to Fastify on port 3000. The default SQLite database is `server/prisma/home-inventory.db`; it persists across restarts. Set `DATABASE_URL` to a SQLite `file:` URL to choose another location, and run migrations with the same setting.
+Open the Vite URL printed in the terminal. Local development reads `server/.env`, which is ignored by Git; there is no default master password. Restart the server after changing the file. Environment variables already set in the shell take precedence. The frontend proxies API requests to Fastify on port 3000. The default SQLite database is `server/prisma/home-inventory.db`; it persists across restarts. Set `DATABASE_URL` in `server/.env` or the shell to choose another SQLite `file:` URL; migrations use the same setting.
 
 If upgrading an existing installation, stop every process using the database before renaming `inventory.db` to `home-inventory.db` in the same directory. Preserve and rename any SQLite sidecar files (`-wal`, `-shm`, or `-journal`) to match. The app refuses to create the new default database while only the old database remains, preventing an accidental empty inventory.
 
