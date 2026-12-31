@@ -15,6 +15,7 @@
   let video: HTMLVideoElement
   let mode = $state<'qr' | 'nfc'>('qr')
   let error = $state('')
+  let scanned = $state<string | null>(null)
   let session: AbortController | null = null
 
   function stop() {
@@ -31,10 +32,12 @@
     let lastCode = ''
     mode = nextMode
     error = ''
+    scanned = null
     dialog.showModal()
 
     async function handle(text: string) {
       if (handling || signal.aborted) return
+      scanned = text
       const code = parseCode(text)
       if (!code) {
         error = 'That is not a Home Inventory location.'
@@ -97,6 +100,9 @@
       <video bind:this={video}></video>
     </div>
     {#if mode === 'nfc' && !error}<p class="muted" role="status">Hold your phone near the tag.</p>{/if}
-    {#if error}<p class="row-error" role="alert">{error}</p>{/if}
+    {#if error}
+      <p class="row-error" role="alert">{error}</p>
+      {#if scanned !== null}<p class="muted">Scanned: {scanned || '(nothing readable)'}</p>{/if}
+    {/if}
   </div>
 </dialog>

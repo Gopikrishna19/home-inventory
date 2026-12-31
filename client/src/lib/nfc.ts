@@ -17,8 +17,15 @@ export async function readTags(onText: (text: string) => void, onError: (message
   const reader = createReader()
   reader.onreading = ({ message }) => {
     const record = message.records.find((candidate) => ['url', 'absolute-url', 'text'].includes(candidate.recordType))
-    // Chrome reports a null encoding for URL records, which TextDecoder rejects.
-    onText(record?.data ? new TextDecoder(record.encoding ?? 'utf-8').decode(record.data) : '')
+    let text = ''
+    try {
+      // Chrome reports a null encoding for URL records, which TextDecoder rejects.
+      if (record?.data) text = new TextDecoder(record.encoding ?? 'utf-8').decode(record.data)
+    } catch {
+      onError('Could not decode that tag.')
+      return
+    }
+    onText(text)
   }
   reader.onreadingerror = () => onError('Could not read that tag. Try again.')
   await reader.scan({ signal })
