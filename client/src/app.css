@@ -110,7 +110,7 @@ tr:last-child td { border-bottom: 0; }
 .stock-label { flex: none; color: #66776c; font-size: 0.75rem; }
 .item-note { margin: 0 0 0.4rem 3.05rem; color: #66776c; font-size: 0.8rem; overflow-wrap: anywhere; }
 .new-item { border: 0; padding: 0.6rem 0.3rem; background: transparent; }
-.row-error { color: #8d2929; font-size: 0.85rem; margin: 0.3rem 0; overflow-wrap: anywhere; }
+.row-error { color: #8d2929; margin: 0.3rem 0; overflow-wrap: anywhere; }
 .inline-form { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .inline-form input { flex: 1; min-width: 10rem; }
 .add-cabinet { max-width: 42rem; margin-bottom: 1.5rem; }
