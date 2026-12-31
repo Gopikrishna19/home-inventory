@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
-  import { errorMessage, request, type AccessUser, type AppSession } from './api'
+  import { onMount, untrack } from 'svelte'
+  import { errorMessage, request, type AccessUser, type AppSession, type GoogleConnection } from './api'
 
   let { session, onChange }: { session: AppSession; onChange: () => Promise<void> } = $props()
 
@@ -11,6 +11,10 @@
   let busy = $state(false)
   let saved = $state(false)
   let error = $state('')
+  let google = $state<GoogleConnection | null>(null)
+  let clientId = $state('')
+  let clientSecret = $state('')
+  let googleMessage = $state('')
 
   const statusLabels = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Declined' }
   const statusOrder = { pending: 0, approved: 1, rejected: 2 }
@@ -32,6 +36,33 @@
   async function loadUsers() {
     users = await request<AccessUser[]>('/admin/users')
     loading = false
+  }
+
+  async function loadAdmin() {
+    await loadUsers()
+    google = await request<GoogleConnection>('/admin/google')
+    clientId = google.clientId
+  }
+
+  async function saveGoogle() {
+    await request('/admin/google', { method: 'PUT', body: JSON.stringify({ clientId, clientSecret }) })
+    clientSecret = ''
+    google = await request<GoogleConnection>('/admin/google')
+    googleMessage = 'Credentials saved. Connect to Google to finish setup.'
+  }
+
+  async function connectGoogle() {
+    const result = await request<{ url: string }>('/admin/google/connect', { method: 'POST' })
+    window.location.assign(result.url)
+  }
+
+  async function removeGoogle() {
+    if (!window.confirm('Remove the saved Google credentials and disconnect this app? Existing Drive files will not be deleted.')) return
+    await request('/admin/google', { method: 'DELETE' })
+    google = await request<GoogleConnection>('/admin/google')
+    clientId = ''
+    clientSecret = ''
+    googleMessage = 'Google credentials removed. Existing Drive files were not deleted.'
   }
 
   async function signIn() {
@@ -63,7 +94,14 @@
   }
 
   $effect(() => {
-    if (session.admin) untrack(() => run(loadUsers))
+    if (session.admin) untrack(() => run(loadAdmin))
+  })
+
+  onMount(() => {
+    const result = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('google')
+    if (result === 'connected') googleMessage = 'Google Drive connected.'
+    if (result === 'failed') googleMessage = 'Could not connect to Google Drive. Check the client credentials, redirect URI and Drive API, then try again.'
+    if (result) history.replaceState(null, '', '#/admin')
   })
 </script>
 
@@ -90,27 +128,53 @@
       </form>
     </section>
     <section class="panel">
-      <h2>People</h2>
-      {#if loading}
-        {#if !error}<p class="muted">Loading people...</p>{/if}
-      {:else if users.length === 0}
-        <p class="muted">No one has requested access yet.</p>
-      {:else}
-        <ul class="cabinet-list">
-          {#each sortedUsers as user (user.id)}
-            <li>
-              <div><strong>{user.name}</strong><p class="muted">{statusLabels[user.status]} · {new Date(user.createdAt).toLocaleString()}</p></div>
-              <div class="button-row">
-                {#if user.status !== 'approved'}<button class="small" type="button" disabled={busy} onclick={() => run(() => setStatus(user, 'approved'))}>Approve</button>{/if}
-                {#if user.status === 'pending'}<button class="danger small" type="button" disabled={busy} onclick={() => run(() => setStatus(user, 'rejected'))}>Decline</button>{/if}
-                {#if user.status === 'approved'}<button class="danger small" type="button" disabled={busy} onclick={() => run(() => setStatus(user, 'rejected'))}>Revoke</button>{/if}
-                {#if user.status === 'rejected'}<button class="icon-action" type="button" disabled={busy} onclick={() => run(() => remove(user))} aria-label="Remove {user.name}" title="Remove {user.name}"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>{/if}
-              </div>
-            </li>
-          {/each}
-        </ul>
+      <h2>Google Drive</h2>
+      <p class="muted">Optional connection for future backups. Connecting does not create a backup yet.</p>
+      {#if googleMessage}<p role="status">{googleMessage}</p>{/if}
+      {#if google}
+        {#if google.connected}
+          <p>Connected as {google.account}.</p>
+        {:else}
+          <p class="muted">{google.configured ? 'Credentials saved; not connected.' : 'Not configured.'}</p>
+        {/if}
+        <form class="stack" onsubmit={(event) => { event.preventDefault(); run(saveGoogle) }}>
+          <label for="google-client-id">Client ID</label>
+          <input id="google-client-id" bind:value={clientId} autocomplete="off" required />
+          <label for="google-client-secret">Client secret</label>
+          <input id="google-client-secret" type="password" bind:value={clientSecret} autocomplete="off" required />
+          {#if google.configured}<p class="muted">Saving new credentials disconnects the current account.</p>{/if}
+          <div class="button-row"><button type="submit" disabled={busy}>Save credentials</button></div>
+        </form>
+        {#if google.configured}
+          <div class="button-row">
+            <button type="button" disabled={busy} onclick={() => run(connectGoogle)}>{google.connected ? 'Reconnect' : 'Connect to Google'}</button>
+            <button class="danger" type="button" disabled={busy} onclick={() => run(removeGoogle)}>Remove credentials</button>
+          </div>
+        {/if}
       {/if}
     </section>
   </div>
+  <section class="panel people-settings">
+    <h2>People</h2>
+    {#if loading}
+      {#if !error}<p class="muted">Loading people...</p>{/if}
+    {:else if users.length === 0}
+      <p class="muted">No one has requested access yet.</p>
+    {:else}
+      <ul class="cabinet-list">
+        {#each sortedUsers as user (user.id)}
+          <li>
+            <div><strong>{user.name}</strong><p class="muted">{statusLabels[user.status]} · {new Date(user.createdAt).toLocaleString()}</p></div>
+            <div class="button-row">
+              {#if user.status !== 'approved'}<button class="small" type="button" disabled={busy} onclick={() => run(() => setStatus(user, 'approved'))}>Approve</button>{/if}
+              {#if user.status === 'pending'}<button class="danger small" type="button" disabled={busy} onclick={() => run(() => setStatus(user, 'rejected'))}>Decline</button>{/if}
+              {#if user.status === 'approved'}<button class="danger small" type="button" disabled={busy} onclick={() => run(() => setStatus(user, 'rejected'))}>Revoke</button>{/if}
+              {#if user.status === 'rejected'}<button class="icon-action" type="button" disabled={busy} onclick={() => run(() => remove(user))} aria-label="Remove {user.name}" title="Remove {user.name}"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>{/if}
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
 {/if}
 <p><a href="#/">Back to inventory</a></p>

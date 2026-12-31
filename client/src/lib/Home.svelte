@@ -75,7 +75,7 @@
 </script>
 
 <div class="home-heading">
-  <h1>Your home</h1>
+  <h1>Inventory</h1>
   <button type="button" onclick={() => { adding = !adding }}><span class="material-symbols-outlined" aria-hidden="true">add</span> Add cabinet</button>
 </div>
 <label class="sr-only" for="global-search">Search all items and notes</label>

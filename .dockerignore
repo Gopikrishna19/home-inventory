@@ -3,5 +3,6 @@
 **/dist
 server/generated
 **/*.db*
+**/google-credentials.json*
 **/.env
 **/.DS_Store

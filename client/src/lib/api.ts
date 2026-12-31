@@ -31,6 +31,7 @@ export type ItemInput = CabinetInput & { quantity: number; cabinetId: string; do
 export type AppSession = { homeName: string; userName: string | null; admin: boolean }
 export type AccessStatus = 'pending' | 'approved' | 'rejected'
 export type AccessUser = { id: string; name: string; status: AccessStatus; createdAt: string }
+export type GoogleConnection = { configured: boolean; connected: boolean; clientId: string; account: string | null }
 
 export const signedOutEvent = 'signed-out'
 

@@ -16,6 +16,12 @@ The admin page (`#/admin`) uses only the master password from `ADMIN_PASSWORD`. 
 
 Passkeys need HTTPS or `localhost` (not `127.0.0.1`) and belong to the exact hostname. If the hostname changes, everyone must request access again.
 
+### Google Drive connection
+
+The admin can optionally save a Google OAuth web application's client ID and secret, then connect a Google account. Enable the Google Drive API and configure the redirect URI as `https://<your-host>/api/google/callback` (or `http://localhost:5173/api/google/callback` for development). The app requests only the `drive.file` scope. Connecting does not create backups yet.
+
+The credentials and refresh token live in `google-credentials.json` beside the database, not in the database itself. Protect that file: it grants access to the app's Drive files. In Docker it is stored in the `inventory-data` volume. Removing credentials in Admin deletes the local file but does not revoke access in your Google account or delete Drive files. Keep the same OAuth client ID to access files created by this app after a server restore.
+
 ## Requirements
 
 - Node.js 22.18+ (or 24.11+ / 26+) and npm

@@ -5,6 +5,7 @@ import {
 } from '@simplewebauthn/server'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { PrismaClient } from '../generated/prisma/client.ts'
+import { registerGoogle } from './google.ts'
 
 type SignedInUser = { id: string; name: string }
 type Session = { kind: 'user' | 'admin'; userId?: string; expiresAt: number }
@@ -15,7 +16,7 @@ const sessionMinutes = { user: 12 * 60, admin: 60 }
 const maxPasswordFailures = 5
 const publicRoutes = new Set([
   '/api/session', '/api/auth/register/options', '/api/auth/register', '/api/auth/login/options', '/api/auth/login',
-  '/api/auth/logout', '/api/admin/login', '/api/admin/logout',
+  '/api/auth/logout', '/api/admin/login', '/api/admin/logout', '/api/google/callback',
 ])
 
 const nameSchema = { type: 'string', minLength: 1, maxLength: 100, pattern: '\\S' }
@@ -54,7 +55,7 @@ function siteOf(request: FastifyRequest) {
   return { origin, domain: new URL(origin).hostname }
 }
 
-export function registerAuth(app: FastifyInstance, prisma: PrismaClient, adminPassword: string) {
+export function registerAuth(app: FastifyInstance, prisma: PrismaClient, adminPassword: string, databaseUrl: string, googleFetch: typeof fetch = fetch) {
   // Kept in memory, so a restart signs everyone out and sessions never reach a database backup.
   const sessions = new Map<string, Session>()
   const challenges = new Map<string, Challenge>()
@@ -127,6 +128,15 @@ export function registerAuth(app: FastifyInstance, prisma: PrismaClient, adminPa
     const user = await findUser(request)
     if (!user) throw httpError(401, 'Sign in to continue.')
     users.set(request, user)
+  })
+
+  registerGoogle(app, databaseUrl, {
+    fetch: googleFetch,
+    adminToken: (request) => sessionToken(request, 'admin'),
+    isAdminActive: (token) => {
+      const session = sessions.get(token)
+      return session?.kind === 'admin' && session.expiresAt > Date.now()
+    },
   })
 
   app.get('/api/session', async (request) => ({

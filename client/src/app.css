@@ -49,6 +49,7 @@ p { line-height: 1.5; }
 .action-card { display: flex; flex-direction: column; gap: 0.5rem; padding: 1.4rem; text-decoration: none; }
 .action-card span, .muted { color: #66776c; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 1rem; align-items: start; }
+.people-settings { margin-top: 1rem; }
 .stack { display: grid; gap: 0.6rem; }
 .stack label:not(:first-child) { margin-top: 0.5rem; }
 .stack label { font-weight: 600; }

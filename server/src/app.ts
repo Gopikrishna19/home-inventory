@@ -61,8 +61,18 @@ const itemSchema = {
   },
 }
 
-export function createApp(databaseUrl: string, adminPassword: string) {
-  const app = Fastify({ logger: true, ajv: { customOptions: { removeAdditional: false } } })
+export function createApp(databaseUrl: string, adminPassword: string, googleFetch: typeof fetch = fetch) {
+  const app = Fastify({
+    logger: {
+      serializers: {
+        req(request) {
+          const url = request.url?.startsWith('/api/google/callback') ? '/api/google/callback' : request.url
+          return { method: request.method, url, host: request.host, remoteAddress: request.ip }
+        },
+      },
+    },
+    ajv: { customOptions: { removeAdditional: false } },
+  })
   const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: databaseUrl }) })
 
   app.addHook('onClose', async () => { await prisma.$disconnect() })
@@ -79,7 +89,7 @@ export function createApp(databaseUrl: string, adminPassword: string) {
     return reply.code(500).send({ message: 'An unexpected server error occurred.' })
   })
 
-  const currentUser = registerAuth(app, prisma, adminPassword)
+  const currentUser = registerAuth(app, prisma, adminPassword, databaseUrl, googleFetch)
 
   app.get('/api/cabinets', async () => prisma.cabinet.findMany({
     orderBy: { name: 'asc' }, include: { _count: { select: { items: true } } },

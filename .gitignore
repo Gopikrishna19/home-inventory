@@ -3,6 +3,7 @@ client/dist/
 server/dist/
 server/generated/
 server/prisma/*.db*
+**/google-credentials.json*
 server/.env
 .env
 .DS_Store
