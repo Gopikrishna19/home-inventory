@@ -20,7 +20,17 @@ npm run dev
 
 Open the Vite URL printed in the terminal. The frontend proxies API requests to Fastify on port 3000. The default SQLite database is `server/prisma/inventory.db`; it persists across restarts. Set `DATABASE_URL` to a SQLite `file:` URL to choose another location, and run migrations with the same setting.
 
-For a production build, run `npm run build`, then from `server/` run `NODE_ENV=production node dist/src/index.js`. Run database migrations first. Fastify serves the built frontend and API on `127.0.0.1:3000` by default; `HOST` and `PORT` can override those defaults.
+## Production
+
+Run `./run-prod.sh` to install dependencies, build, apply migrations, and start the server. To do those steps yourself, run `npm ci`, `npm run build`, `npm run db:migrate`, then `npm start`. Fastify serves the built frontend and API on `127.0.0.1:3000` by default; `HOST` and `PORT` can override those defaults. It uses the same default database as development.
+
+## Docker Compose
+
+```sh
+docker compose up -d --build
+```
+
+This serves the app on `127.0.0.1:3000` and applies migrations on each start. `PORT` changes the published port, and `BIND_ADDRESS` changes the published interface. The database lives in the `inventory-data` volume: `docker compose down` keeps it, while `docker compose down -v` deletes it. It starts empty, separate from the local development database.
 
 **This milestone has no authentication or HTTPS.** Do not expose it to untrusted networks. Passkeys, scanning, backup sync, PWA installation, and container deployment are not implemented yet.
 
