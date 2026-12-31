@@ -22,7 +22,7 @@ The admin can optionally save a Google OAuth web application's client ID and sec
 
 The credentials and refresh token live in `google-credentials.json` beside the database, not in the database itself. Protect that file: it grants access to the app's Drive files. In Docker it is stored in the `inventory-data` volume. Removing credentials in Admin deletes the local file but does not revoke access in your Google account or delete Drive files. Keep the same OAuth client ID to access files created by this app after a server restore.
 
-Automatic backups are enabled by default and group changes for up to five minutes before uploading when Drive is connected. Uploads run in the background, retry after failures, and use a consistent SQLite snapshot. Admin can pause automatic backups, run one immediately, and see the last success or an error. The app creates one `inventory.db` file in My Drive and updates that same file; it can be moved to another folder within the same My Drive. Google may remove older versions after 30 days or 100 newer revisions. Changes are not protected in Drive until an upload succeeds. In-app restore and downloading a backup are not implemented yet.
+Automatic backups are enabled by default and group changes for up to five minutes before uploading when Drive is connected. Uploads run in the background, retry after failures, and use a consistent SQLite snapshot. Admin can pause automatic backups, run one immediately, and see the last success or an error. The app creates one `home-inventory.db` file in My Drive and updates that same file; it can be moved to another folder within the same My Drive. An existing backup keeps its original name. Google may remove older versions after 30 days or 100 newer revisions. Changes are not protected in Drive until an upload succeeds. In-app restore and downloading a backup are not implemented yet.
 
 ## Requirements
 
@@ -36,7 +36,9 @@ npm run db:migrate
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal. In development the master password is `admin` unless `ADMIN_PASSWORD` is set. The frontend proxies API requests to Fastify on port 3000. The default SQLite database is `server/prisma/inventory.db`; it persists across restarts. Set `DATABASE_URL` to a SQLite `file:` URL to choose another location, and run migrations with the same setting.
+Open the Vite URL printed in the terminal. In development the master password is `admin` unless `ADMIN_PASSWORD` is set. The frontend proxies API requests to Fastify on port 3000. The default SQLite database is `server/prisma/home-inventory.db`; it persists across restarts. Set `DATABASE_URL` to a SQLite `file:` URL to choose another location, and run migrations with the same setting.
+
+If upgrading an existing installation, stop every process using the database before renaming `inventory.db` to `home-inventory.db` in the same directory. Preserve and rename any SQLite sidecar files (`-wal`, `-shm`, or `-journal`) to match. The app refuses to create the new default database while only the old database remains, preventing an accidental empty inventory.
 
 ## Production
 

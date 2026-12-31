@@ -29,13 +29,13 @@ A lightweight, self-hosted Progressive Web App (PWA) for tracking household item
 +-----------------------------------+       Snapshot Sync (drive.file)
 | Node.js + Fastify / TypeScript    | <----------------------------------> +-----------------------------+
 | - Docker / GitHub-hosted code     |      Restore on boot if DB missing   | Google Drive (`drive.file`) |
-| - /api/items  - /api/tags         |                                      | inventory.db backup file    |
+| - /api/items  - /api/tags         |                                      | home-inventory.db backup file |
 | - /api/checkout/sessions          |                                      | (tagged via appProperties)  |
 +-----------------+-----------------+                                      +-----------------------------+
                   |
                   v
 +-----------------------------------+
-| Local SQLite (inventory.db)       |
+| Local SQLite (home-inventory.db)  |
 | (Active disk — WAL mode enabled)  |
 | cabinets | doors | nfc_tags       |
 | items | checkout_sessions         |
@@ -297,7 +297,7 @@ CREATE TABLE inventory_logs (
 
 ### Why This Pattern
 - **App code** lives in GitHub (stateless container/server that can be wiped or rebuilt anytime).
-- **Active database (`inventory.db`)** runs strictly on the server's **local disk** (never inside a mounted/synced Drive folder) so SQLite locking and WAL work reliably.
+- **Active database (`home-inventory.db`)** runs strictly on the server's **local disk** (never inside a mounted/synced Drive folder) so SQLite locking and WAL work reliably.
 - **Persistent backup** lives in Google Drive using the **`drive.file` OAuth scope** (`https://www.googleapis.com/auth/drive.file`).
 
 ### Scope Choice: `drive.file` (Not `drive.appdata` or full `drive`)
@@ -310,14 +310,14 @@ Re-authenticating with the **same Google Cloud OAuth Client ID** and **same Goog
 1. **Tag the backup file with `appProperties` on creation:**
    ```json
    {
-     "name": "inventory.db",
+     "name": "home-inventory.db",
      "appProperties": {
        "app": "home-nfc-inventory",
        "role": "sqlite-backup"
      }
    }
    ```
-2. **Never look up by `name` alone:** Drive allows duplicate filenames. On startup, if local `inventory.db` is missing, query `files.list`:
+2. **Never look up by `name` alone:** Drive allows duplicate filenames. On startup, if local `home-inventory.db` is missing, query `files.list`:
    - `spaces=drive`
    - `q="appProperties has { key='app' and value='home-nfc-inventory' } and appProperties has { key='role' and value='sqlite-backup' } and trashed = false"`
    - `fields=files(id,name,modifiedTime)`
@@ -326,10 +326,10 @@ Re-authenticating with the **same Google Cloud OAuth Client ID** and **same Goog
 
 ### Safe Snapshot Backup & Restore Flow
 - **Backup (on schedule / post-commit / graceful shutdown):**
-  1. Create a consistent snapshot using SQLite's online backup API (or `sqlite3 inventory.db ".backup '/tmp/inventory-backup.db'"`).
+  1. Create a consistent snapshot using SQLite's online backup API (or `sqlite3 home-inventory.db ".backup '/tmp/inventory-backup.db'"`).
   2. Upload `/tmp/inventory-backup.db` via `files.update` to the bound `fileId` (or `files.create` with `appProperties` on first run).
 - **Restore (on container/server boot):**
-  1. Check if local `inventory.db` exists.
+  1. Check if local `home-inventory.db` exists.
   2. If missing, authenticate to Drive (`drive.file`), resolve the backup `fileId` via `appProperties` (or `DRIVE_FILE_ID`), and download it to the local data path before opening the DB connection.
 
 ---

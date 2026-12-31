@@ -44,6 +44,7 @@ test('backups are consistent, survive changes in flight, and update a moved Driv
     if (init.method === 'POST') {
       assert.equal(uploadedFileId, null)
       assert.match(body.toString('utf8', 0, body.indexOf('SQLite format 3')), /home-nfc-inventory/)
+      assert.match(body.toString('utf8', 0, body.indexOf('SQLite format 3')), /"name":"home-inventory\.db"/)
       const start = body.indexOf(Buffer.from('SQLite format 3\0'))
       const boundary = new Headers(init.headers).get('content-type')?.split('boundary=')[1]
       assert.ok(boundary)

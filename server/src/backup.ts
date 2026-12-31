@@ -65,7 +65,7 @@ export function createBackup(
     }
     const state = await prisma.backupState.findUniqueOrThrow({ where: { id: 1 } })
     const directory = await mkdtemp(join(tmpdir(), 'home-inventory-backup-'))
-    const snapshot = join(directory, 'inventory.db')
+    const snapshot = join(directory, 'home-inventory.db')
     try {
       await prisma.$executeRaw`VACUUM INTO ${snapshot}`
       const content = await readFile(snapshot)
@@ -113,7 +113,7 @@ export function createBackup(
       } else {
         const boundary = `home-inventory-${randomBytes(16).toString('hex')}`
         const metadata = JSON.stringify({
-          name: 'inventory.db', mimeType: 'application/vnd.sqlite3',
+          name: 'home-inventory.db', mimeType: 'application/vnd.sqlite3',
           appProperties: { app: 'home-nfc-inventory', role: 'sqlite-backup' },
         })
         const body = Buffer.concat([

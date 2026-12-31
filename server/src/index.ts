@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import fastifyStatic from '@fastify/static'
 import { createApp } from './app.ts'
+import { safeDatabaseUrl } from './database.ts'
 
 const adminPassword = process.env.ADMIN_PASSWORD
 if (!adminPassword) {
@@ -8,7 +9,7 @@ if (!adminPassword) {
   process.exit(1)
 }
 
-const app = createApp(process.env.DATABASE_URL ?? 'file:./prisma/inventory.db', adminPassword)
+const app = createApp(safeDatabaseUrl(), adminPassword)
 
 if (process.env.NODE_ENV === 'production') {
   await app.register(fastifyStatic, { root: resolve(process.cwd(), '../client/dist') })
