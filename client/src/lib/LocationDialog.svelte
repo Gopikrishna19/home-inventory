@@ -74,7 +74,9 @@
     image.src = qrImage
     image.alt = ''
     const caption = document.createElement('figcaption')
-    caption.textContent = `${cabinetName} · ${title}`
+    const doorName = document.createElement('strong')
+    doorName.textContent = title
+    caption.append(doorName, cabinetName)
     printLabel.append(image, caption)
     document.body.append(printLabel)
     image.decode().then(() => window.print(), (caught) => { error = errorMessage(caught) })
