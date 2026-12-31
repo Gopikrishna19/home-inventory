@@ -18,9 +18,11 @@ Passkeys need HTTPS or `localhost` (not `127.0.0.1`) and belong to the exact hos
 
 ### Google Drive connection
 
-The admin can optionally save a Google OAuth web application's client ID and secret, then connect a Google account. Enable the Google Drive API and configure the redirect URI as `https://<your-host>/api/google/callback` (or `http://localhost:5173/api/google/callback` for development). The app requests only the `drive.file` scope. Connecting does not create backups yet.
+The admin can optionally save a Google OAuth web application's client ID and secret, then connect a Google account. Enable the Google Drive API and configure the redirect URI as `https://<your-host>/api/google/callback` (or `http://localhost:5173/api/google/callback` for development). The app requests only the `drive.file` scope.
 
 The credentials and refresh token live in `google-credentials.json` beside the database, not in the database itself. Protect that file: it grants access to the app's Drive files. In Docker it is stored in the `inventory-data` volume. Removing credentials in Admin deletes the local file but does not revoke access in your Google account or delete Drive files. Keep the same OAuth client ID to access files created by this app after a server restore.
+
+Automatic backups are enabled by default and group changes for up to five minutes before uploading when Drive is connected. Uploads run in the background, retry after failures, and use a consistent SQLite snapshot. Admin can pause automatic backups, run one immediately, and see the last success or an error. The app creates one `inventory.db` file in My Drive and updates that same file; it can be moved to another folder within the same My Drive. Google may remove older versions after 30 days or 100 newer revisions. Changes are not protected in Drive until an upload succeeds. In-app restore and downloading a backup are not implemented yet.
 
 ## Requirements
 
@@ -59,7 +61,7 @@ Point your DuckDNS domain at the server's LAN IP, uncomment the HTTPS lines in `
 
 Caddy serves `https://<DOMAIN>` on ports 80 and 443 (HTTP redirects to HTTPS), and the app's own port is no longer published. The certificate comes from Let's Encrypt through a DNS challenge, so no port forwarding is needed. The first start can take a few minutes; check `docker compose logs caddy` if it fails.
 
-Keep the server on your own network. Backup sync and PWA installation are not implemented yet.
+Keep the server on your own network. PWA installation is not implemented yet.
 
 ## Checks
 

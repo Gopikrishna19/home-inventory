@@ -73,3 +73,14 @@ model Settings {
   id       Int    @id @default(1)
   homeName String
 }
+
+model BackupState {
+  id               Int       @id @default(1)
+  enabled          Boolean   @default(true)
+  revision         Int       @default(1)
+  uploadedRevision Int       @default(0)
+  lastSuccessAt    DateTime?
+  lastError        String?
+  clientId         String?
+  account          String?
+}

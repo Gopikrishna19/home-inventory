@@ -13,13 +13,40 @@ function failure(statusCode: number, message: string) {
   return Object.assign(new Error(message), { statusCode })
 }
 
+export function googleCredentialsPath(databaseUrl: string) {
+  const databasePath = decodeURIComponent(databaseUrl.replace(/^file:/, '').split('?')[0])
+  return join(dirname(resolve(databasePath)), 'google-credentials.json')
+}
+
+export async function readGoogleCredentials(databaseUrl: string): Promise<Credentials | null> {
+  let contents: string
+  try {
+    contents = await readFile(googleCredentialsPath(databaseUrl), 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  }
+  let data: unknown
+  try {
+    data = JSON.parse(contents)
+  } catch {
+    throw new Error('Invalid Google credentials file.')
+  }
+  if (!data || typeof data !== 'object' || !('clientId' in data) || typeof data.clientId !== 'string'
+    || !('clientSecret' in data) || typeof data.clientSecret !== 'string'
+    || ('refreshToken' in data && typeof data.refreshToken !== 'string')
+    || ('account' in data && typeof data.account !== 'string')) {
+    throw new Error('Invalid Google credentials file.')
+  }
+  return data as Credentials
+}
+
 export function registerGoogle(
   app: FastifyInstance,
   databaseUrl: string,
   options: { fetch: typeof fetch; adminToken: (request: FastifyRequest) => string | undefined; isAdminActive: (token: string) => boolean },
 ) {
-  const databasePath = decodeURIComponent(databaseUrl.replace(/^file:/, '').split('?')[0])
-  const credentialsPath = join(dirname(resolve(databasePath)), 'google-credentials.json')
+  const credentialsPath = googleCredentialsPath(databaseUrl)
   const pending = new Map<string, Pending>()
   let generation = 0
   let writeQueue: Promise<void> = Promise.resolve()
@@ -30,23 +57,7 @@ export function registerGoogle(
     await operation
   }
 
-  async function readCredentials(): Promise<Credentials | null> {
-    let contents: string
-    try {
-      contents = await readFile(credentialsPath, 'utf8')
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
-      throw error
-    }
-    const data: unknown = JSON.parse(contents)
-    if (!data || typeof data !== 'object' || !('clientId' in data) || typeof data.clientId !== 'string'
-      || !('clientSecret' in data) || typeof data.clientSecret !== 'string'
-      || ('refreshToken' in data && typeof data.refreshToken !== 'string')
-      || ('account' in data && typeof data.account !== 'string')) {
-      throw new Error('Invalid Google credentials file.')
-    }
-    return data as Credentials
-  }
+  const readCredentials = () => readGoogleCredentials(databaseUrl)
 
   async function saveCredentials(credentials: Credentials) {
     const temporaryPath = `${credentialsPath}.${randomBytes(12).toString('hex')}.tmp`

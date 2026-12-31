@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { errorMessage, request, type AccessUser, type AppSession, type GoogleConnection } from './api'
+  import { errorMessage, request, type AccessUser, type AppSession, type BackupStatus, type GoogleConnection } from './api'
 
   let { session, onChange }: { session: AppSession; onChange: () => Promise<void> } = $props()
 
@@ -15,6 +15,7 @@
   let clientId = $state('')
   let clientSecret = $state('')
   let googleMessage = $state('')
+  let backup = $state<BackupStatus | null>(null)
 
   const statusLabels = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Declined' }
   const statusOrder = { pending: 0, approved: 1, rejected: 2 }
@@ -42,6 +43,15 @@
     await loadUsers()
     google = await request<GoogleConnection>('/admin/google')
     clientId = google.clientId
+    backup = await request<BackupStatus>('/admin/backup')
+  }
+
+  async function setAutomaticBackup(enabled: boolean) {
+    backup = await request<BackupStatus>('/admin/backup', { method: 'PUT', body: JSON.stringify({ enabled }) })
+  }
+
+  async function backupNow() {
+    backup = await request<BackupStatus>('/admin/backup/now', { method: 'POST' })
   }
 
   async function saveGoogle() {
@@ -94,7 +104,12 @@
   }
 
   $effect(() => {
-    if (session.admin) untrack(() => run(loadAdmin))
+    if (!session.admin) return
+    untrack(() => run(loadAdmin))
+    const interval = setInterval(() => {
+      request<BackupStatus>('/admin/backup').then((result) => { backup = result }).catch((caught) => { error = errorMessage(caught) })
+    }, 15_000)
+    return () => clearInterval(interval)
   })
 
   onMount(() => {
@@ -126,10 +141,23 @@
         <div class="button-row"><button type="submit" disabled={busy}>Save</button></div>
         {#if saved}<p class="muted" role="status">Saved.</p>{/if}
       </form>
+      <h3>Backups</h3>
+      <p class="muted">Changes are grouped for up to five minutes before uploading. Failed uploads are retried.</p>
+      {#if backup}
+        <p>Automatic backups: {backup.enabled ? 'On' : 'Off'}</p>
+        {#if backup.inProgress}<p role="status">Backup in progress...</p>
+        {:else if backup.pending}<p role="status">Changes waiting for backup.</p>{/if}
+        {#if backup.lastSuccessAt}<p class="muted">Last backup: {new Date(backup.lastSuccessAt).toLocaleString()}</p>{/if}
+        {#if backup.lastError}<p class="error" role="alert">{backup.lastError}</p>{/if}
+        <div class="button-row">
+          <button type="button" disabled={busy || !backup.connected} onclick={() => run(backupNow)}>Back up now</button>
+          <button class="secondary" type="button" disabled={busy} onclick={() => run(() => setAutomaticBackup(!backup?.enabled))}>{backup.enabled ? 'Pause automatic backups' : 'Enable automatic backups'}</button>
+        </div>
+      {/if}
     </section>
     <section class="panel">
       <h2>Google Drive</h2>
-      <p class="muted">Optional connection for future backups. Connecting does not create a backup yet.</p>
+      <p class="muted">Connect Google Drive to store backups.</p>
       {#if googleMessage}<p role="status">{googleMessage}</p>{/if}
       {#if google}
         {#if google.connected}

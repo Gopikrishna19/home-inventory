@@ -6,6 +6,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { PrismaClient } from '../generated/prisma/client.ts'
 import { registerGoogle } from './google.ts'
+import type { createBackup } from './backup.ts'
 
 type SignedInUser = { id: string; name: string }
 type Session = { kind: 'user' | 'admin'; userId?: string; expiresAt: number }
@@ -55,7 +56,10 @@ function siteOf(request: FastifyRequest) {
   return { origin, domain: new URL(origin).hostname }
 }
 
-export function registerAuth(app: FastifyInstance, prisma: PrismaClient, adminPassword: string, databaseUrl: string, googleFetch: typeof fetch = fetch) {
+export function registerAuth(
+  app: FastifyInstance, prisma: PrismaClient, adminPassword: string, databaseUrl: string,
+  googleFetch: typeof fetch, backup: ReturnType<typeof createBackup>,
+) {
   // Kept in memory, so a restart signs everyone out and sessions never reach a database backup.
   const sessions = new Map<string, Session>()
   const challenges = new Map<string, Challenge>()
@@ -138,6 +142,19 @@ export function registerAuth(app: FastifyInstance, prisma: PrismaClient, adminPa
       return session?.kind === 'admin' && session.expiresAt > Date.now()
     },
   })
+
+  app.get('/api/admin/backup', async (_request, reply) => {
+    reply.header('cache-control', 'no-store')
+    return backup.status()
+  })
+  app.put<{ Body: { enabled: boolean } }>('/api/admin/backup', {
+    schema: bodySchema({ enabled: { type: 'boolean' } }),
+  }, async (request) => {
+    await prisma.backupState.update({ where: { id: 1 }, data: { enabled: request.body.enabled } })
+    backup.schedule()
+    return backup.status()
+  })
+  app.post('/api/admin/backup/now', async () => backup.manualBackup())
 
   app.get('/api/session', async (request) => ({
     homeName: await homeName(),

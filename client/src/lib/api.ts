@@ -32,6 +32,14 @@ export type AppSession = { homeName: string; userName: string | null; admin: boo
 export type AccessStatus = 'pending' | 'approved' | 'rejected'
 export type AccessUser = { id: string; name: string; status: AccessStatus; createdAt: string }
 export type GoogleConnection = { configured: boolean; connected: boolean; clientId: string; account: string | null }
+export type BackupStatus = {
+  enabled: boolean
+  connected: boolean
+  pending: boolean
+  inProgress: boolean
+  lastSuccessAt: string | null
+  lastError: string | null
+}
 
 export const signedOutEvent = 'signed-out'
 

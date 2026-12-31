@@ -3,6 +3,7 @@ import Fastify from 'fastify'
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 import { PrismaClient, Prisma } from '../generated/prisma/client.ts'
 import { registerAuth } from './auth.ts'
+import { BackupError, createBackup } from './backup.ts'
 
 type CabinetBody = { name: string; notes?: string | null }
 type ItemBody = { name: string; notes?: string | null; quantity: number; cabinetId: string; doorId?: string | null }
@@ -74,9 +75,19 @@ export function createApp(databaseUrl: string, adminPassword: string, googleFetc
     ajv: { customOptions: { removeAdditional: false } },
   })
   const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: databaseUrl }) })
+  const backup = createBackup(prisma, databaseUrl, googleFetch, app.log)
 
-  app.addHook('onClose', async () => { await prisma.$disconnect() })
+  app.addHook('onReady', async () => { backup.schedule() })
+  app.addHook('onResponse', async (request) => {
+    if (request.routeOptions.url?.startsWith('/api/')
+      && ((request.method !== 'GET' && request.method !== 'HEAD') || request.routeOptions.url === '/api/google/callback')) backup.schedule()
+  })
+  app.addHook('onClose', async () => {
+    await backup.stop()
+    await prisma.$disconnect()
+  })
   app.setErrorHandler((error, request, reply) => {
+    if (error instanceof BackupError) return reply.code(error.statusCode).send({ message: error.message })
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2025') return reply.code(404).send({ message: 'Record not found.' })
       if (error.code === 'P2003') return reply.code(409).send({ message: 'This record is still in use.' })
@@ -89,7 +100,7 @@ export function createApp(databaseUrl: string, adminPassword: string, googleFetc
     return reply.code(500).send({ message: 'An unexpected server error occurred.' })
   })
 
-  const currentUser = registerAuth(app, prisma, adminPassword, databaseUrl, googleFetch)
+  const currentUser = registerAuth(app, prisma, adminPassword, databaseUrl, googleFetch, backup)
 
   app.get('/api/cabinets', async () => prisma.cabinet.findMany({
     orderBy: { name: 'asc' }, include: { _count: { select: { items: true } } },
