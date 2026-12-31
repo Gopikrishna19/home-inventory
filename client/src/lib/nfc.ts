@@ -1,4 +1,4 @@
-type NdefRecord = { recordType: string; encoding?: string; data?: DataView }
+type NdefRecord = { recordType: string; encoding?: string | null; data?: DataView }
 
 type NdefReader = {
   scan(options: { signal: AbortSignal }): Promise<void>
@@ -17,7 +17,8 @@ export async function readTags(onText: (text: string) => void, onError: (message
   const reader = createReader()
   reader.onreading = ({ message }) => {
     const record = message.records.find((candidate) => ['url', 'absolute-url', 'text'].includes(candidate.recordType))
-    onText(record?.data ? new TextDecoder(record.encoding).decode(record.data) : '')
+    // Chrome reports a null encoding for URL records, which TextDecoder rejects.
+    onText(record?.data ? new TextDecoder(record.encoding ?? 'utf-8').decode(record.data) : '')
   }
   reader.onreadingerror = () => onError('Could not read that tag. Try again.')
   await reader.scan({ signal })
