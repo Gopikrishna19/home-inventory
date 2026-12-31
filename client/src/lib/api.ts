@@ -28,12 +28,20 @@ export type CabinetDetail = Cabinet & { doors: Door[]; items: Item[] }
 export type CabinetInput = { name: string; notes: string | null }
 export type ItemInput = CabinetInput & { quantity: number; cabinetId: string; doorId?: string | null }
 
+export type AppSession = { homeName: string; userName: string | null; admin: boolean }
+export type AccessStatus = 'pending' | 'approved' | 'rejected'
+export type AccessUser = { id: string; name: string; status: AccessStatus; createdAt: string }
+
+export const signedOutEvent = 'signed-out'
+
 export async function request<Result>(path: string, options?: RequestInit): Promise<Result> {
   const response = await fetch(`/api${path}`, {
     ...options,
     headers: options?.body ? { 'Content-Type': 'application/json', ...options.headers } : options?.headers,
   })
   if (!response.ok) {
+    // Lets the app show the right sign-in screen once a session expires or is revoked.
+    if (response.status === 401 && path !== '/admin/login') window.dispatchEvent(new Event(signedOutEvent))
     const body: { message?: string } = await response.json().catch(() => ({}))
     throw new Error(body.message ?? `Request failed (${response.status}).`)
   }

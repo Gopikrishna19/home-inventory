@@ -6,7 +6,8 @@ export default defineConfig({
   plugins: [svelte()],
   server: {
     proxy: {
-      '/api': 'http://localhost:3000',
+      // Passkeys are checked against the host the browser used, so pass it through.
+      '/api': { target: 'http://localhost:3000', changeOrigin: false },
     },
   },
 })

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 import { PrismaClient } from '../generated/prisma/client.ts'
-import { createApp } from '../src/app.ts'
+import { createSignedInApp } from './passkey.ts'
 
 test('cabinet and item operations preserve inventory and validate input', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'home-inventory-test-'))
@@ -23,7 +23,7 @@ test('cabinet and item operations preserve inventory and validate input', async 
     execFileSync('npm', ['exec', 'prisma', 'migrate', 'deploy'], {
       cwd: process.cwd(), env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'pipe',
     })
-    const app = createApp(databaseUrl)
+    const app = await createSignedInApp(databaseUrl)
     const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: databaseUrl }) })
 
     try {
@@ -86,7 +86,7 @@ test('cabinet and item operations preserve inventory and validate input', async 
       assert.equal(items.find((item) => item.id === second.id)?.quantity, 3)
       const logs = await prisma.inventoryLog.findMany()
       assert.equal(logs.length, 2)
-      assert.equal(logs.every((log) => log.fromCabinetId === source.id && log.toCabinetId === target.id && log.action === 'move'), true)
+      assert.equal(logs.every((log) => log.fromCabinetId === source.id && log.toCabinetId === target.id && log.action === 'move' && log.userName === 'Alex'), true)
       assert.equal((await app.inject({ method: 'POST', url: '/api/items/move', payload })).statusCode, 409)
 
       const rename = await app.inject({ method: 'PATCH', url: `/api/items/${first.id}/name`, payload: { name: 'Renamed' } })
@@ -108,7 +108,7 @@ test('cabinet and item operations preserve inventory and validate input', async 
       rmSync(directory, { recursive: true, force: true })
     }
   })
-  const app = createApp(databaseUrl)
+  const app = await createSignedInApp(databaseUrl)
 
   try {
     const invalidCabinet = await app.inject({ method: 'POST', url: '/api/cabinets', payload: { name: '   ' } })
@@ -257,7 +257,7 @@ test('links give each location one short code that outlives a deleted door', asy
   execFileSync('npm', ['exec', 'prisma', 'migrate', 'deploy'], {
     cwd: process.cwd(), env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'pipe',
   })
-  const app = createApp(databaseUrl)
+  const app = await createSignedInApp(databaseUrl)
 
   try {
     const createCabinet = async (name: string) => (await app.inject({ method: 'POST', url: '/api/cabinets', payload: { name } })).json<{ id: string }>()

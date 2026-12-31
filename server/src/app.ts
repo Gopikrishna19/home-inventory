@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import Fastify from 'fastify'
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 import { PrismaClient, Prisma } from '../generated/prisma/client.ts'
+import { registerAuth } from './auth.ts'
 
 type CabinetBody = { name: string; notes?: string | null }
 type ItemBody = { name: string; notes?: string | null; quantity: number; cabinetId: string; doorId?: string | null }
@@ -60,7 +61,7 @@ const itemSchema = {
   },
 }
 
-export function createApp(databaseUrl: string) {
+export function createApp(databaseUrl: string, adminPassword: string) {
   const app = Fastify({ logger: true, ajv: { customOptions: { removeAdditional: false } } })
   const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: databaseUrl }) })
 
@@ -77,6 +78,8 @@ export function createApp(databaseUrl: string) {
     request.log.error(error)
     return reply.code(500).send({ message: 'An unexpected server error occurred.' })
   })
+
+  const currentUser = registerAuth(app, prisma, adminPassword)
 
   app.get('/api/cabinets', async () => prisma.cabinet.findMany({
     orderBy: { name: 'asc' }, include: { _count: { select: { items: true } } },
@@ -220,6 +223,7 @@ export function createApp(databaseUrl: string) {
           data: items.map((item) => ({
             itemId: item.id,
             itemName: item.name,
+            userName: currentUser(request).name,
             fromCabinetId: sourceCabinetId,
             toCabinetId: destinationCabinetId,
             action: 'move',
@@ -262,6 +266,7 @@ export function createApp(databaseUrl: string) {
           data: {
             itemId: existing.id,
             itemName: updated.name,
+            userName: currentUser(request).name,
             fromCabinetId: existing.cabinetId,
             toCabinetId: updated.cabinetId,
             action: 'move',

@@ -63,6 +63,9 @@ th, td { padding: 0.9rem 1rem; border-bottom: 1px solid #e8eee8; }
 th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: #66776c; }
 tr:last-child td { border-bottom: 0; }
 .form-panel { max-width: 38rem; }
+.sign-in { margin: 0 auto; text-align: center; }
+.sign-in .stack { text-align: left; }
+.sign-in > .button-row { justify-content: center; }
 .error { border: 1px solid #e3b4b4; background: #fff3f3; color: #8d2929; border-radius: 0.5rem; padding: 0.8rem; }
 .empty { text-align: center; padding: 2rem; }
 .empty p { color: #66776c; }
