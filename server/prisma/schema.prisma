@@ -39,6 +39,13 @@ model Item {
   logs      InventoryLog[]
 }
 
+// No relations, so a printed code is never freed or reused when its cabinet or door is deleted.
+model Link {
+  code      String  @id
+  cabinetId String
+  doorId    String?
+}
+
 model InventoryLog {
   id            Int      @id @default(autoincrement())
   itemId        String?

@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte'
   import QRCode from 'qrcode'
   import { errorMessage } from './api'
-  import { buildLocation } from './location'
+  import { createLink } from './location'
   import { writeTag } from './nfc'
 
   let { cabinetId, cabinetName, doorId, title }: {
@@ -20,10 +20,16 @@
   let session: AbortController | null = null
   let printLabel: HTMLElement | null = null
 
-  const locationUri = $derived(buildLocation({ cabinetId, doorId }))
+  let locationUri = $state('')
 
-  export function open() {
+  export async function open() {
     dialog.showModal()
+    if (locationUri) return
+    try {
+      locationUri = await createLink({ cabinetId, doorId })
+    } catch (caught) {
+      error = errorMessage(caught)
+    }
   }
 
   function reset() {
@@ -106,9 +112,9 @@
     <label for="location-link-{doorId ?? 'default'}">{doorId ? 'Door link' : 'Cabinet link'}</label>
     <input id="location-link-{doorId ?? 'default'}" readonly value={locationUri} onclick={(event) => event.currentTarget.select()} />
     <div class="location-actions">
-      <button type="button" onclick={writeNfc} disabled={writing}><span class="material-symbols-outlined" aria-hidden="true">nfc</span> Write NFC</button>
-      <button type="button" onclick={showQr}><span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span> QR code</button>
-      <button class="secondary" type="button" onclick={copyLink}><span class="material-symbols-outlined" aria-hidden="true">content_copy</span> Copy link</button>
+      <button type="button" onclick={writeNfc} disabled={writing || !locationUri}><span class="material-symbols-outlined" aria-hidden="true">nfc</span> Write NFC</button>
+      <button type="button" onclick={showQr} disabled={!locationUri}><span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span> QR code</button>
+      <button class="secondary" type="button" onclick={copyLink} disabled={!locationUri}><span class="material-symbols-outlined" aria-hidden="true">content_copy</span> Copy link</button>
     </div>
     {#if error}<p class="row-error" role="alert">{error}</p>{/if}
     {#if status}<p class="muted" role="status">{status}</p>{/if}

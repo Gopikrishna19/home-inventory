@@ -4,7 +4,7 @@ An online-only home inventory app. Browse cabinets as cards, manage items in doo
 
 Select items across a cabinet's lists and use Move to choose a destination cabinet and list. Notes and quantities are preserved. Cross-cabinet moves are recorded in the database; moves between lists in the same cabinet are not.
 
-Select a list card to write its `inventory://` location link to an NFC tag, show and print it as a QR code, or copy it. The default list uses a cabinet-only link; a door's link includes its door ID.
+Select a list card to write its `hmi://<code>` link to an NFC tag, show it as a QR code and print a 2 × 1 in label, or copy it. Each code is 8 random characters, created the first time the list's link is opened and stored in the database with its cabinet and door. Labels stop working if the database is lost, so keep backups.
 
 The scan buttons in the header open the scanned cabinet and highlight its list. The scan buttons in the move form move the selected items to the scanned list immediately. Only the app's own scanner understands these links. Camera and NFC access need HTTPS (or `localhost`), and NFC works only in Chrome on Android.
 

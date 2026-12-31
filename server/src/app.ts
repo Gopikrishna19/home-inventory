@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import Fastify from 'fastify'
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 import { PrismaClient, Prisma } from '../generated/prisma/client.ts'
@@ -9,6 +10,17 @@ type IdParams = { id: string }
 type DoorParams = { cabinetId: string; doorId: string }
 type DoorBody = { label: string }
 type MoveBody = { itemIds: string[]; sourceCabinetId: string; destinationCabinetId: string; destinationDoorId: string | null }
+type LinkBody = { cabinetId: string; doorId: string | null }
+
+const linkSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['cabinetId', 'doorId'],
+  properties: {
+    cabinetId: { type: 'string', minLength: 1 },
+    doorId: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'null' }] },
+  },
+}
 
 const nameSchema = { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' }
 const notesSchema = { anyOf: [{ type: 'string', maxLength: 2000 }, { type: 'null' }] }
@@ -114,6 +126,20 @@ export function createApp(databaseUrl: string) {
   app.delete<{ Params: DoorParams }>('/api/cabinets/:cabinetId/doors/:doorId', async (request, reply) => {
     await prisma.door.delete({ where: { id: request.params.doorId, cabinetId: request.params.cabinetId } })
     return reply.code(204).send()
+  })
+
+  app.post<{ Body: LinkBody }>('/api/links', { schema: { body: linkSchema } }, async (request) => {
+    const { cabinetId, doorId } = request.body
+    const target = doorId
+      ? await prisma.door.findFirst({ where: { id: doorId, cabinetId } })
+      : await prisma.cabinet.findUnique({ where: { id: cabinetId } })
+    if (!target) throw Object.assign(new Error('That location no longer exists.'), { statusCode: 404 })
+    return await prisma.link.findFirst({ where: { cabinetId, doorId } })
+      ?? prisma.link.create({ data: { code: randomBytes(6).toString('base64url'), cabinetId, doorId } })
+  })
+  app.get<{ Params: { code: string } }>('/api/links/:code', async (request, reply) => {
+    const link = await prisma.link.findUnique({ where: { code: request.params.code } })
+    return link ?? reply.code(404).send({ message: 'That code is not in this inventory.' })
   })
 
   app.get<{ Querystring: ItemQuery }>('/api/items', async (request) => {

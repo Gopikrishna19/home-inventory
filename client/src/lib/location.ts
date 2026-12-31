@@ -1,21 +1,19 @@
 import { request, type CabinetDetail } from './api'
 
-const prefix = 'inventory://home.shelf/'
-
 export type Location = { cabinetId: string; doorId: string | null }
 
-export function buildLocation({ cabinetId, doorId }: Location): string {
-  const params = new URLSearchParams({ cabinet: cabinetId })
-  if (doorId) params.set('door', doorId)
-  return `${prefix}?${params}`
+export async function createLink({ cabinetId, doorId }: Location): Promise<string> {
+  const { code } = await request<{ code: string }>('/links', { method: 'POST', body: JSON.stringify({ cabinetId, doorId }) })
+  // Kept short so the QR code stays at its smallest size (14 characters).
+  return `hmi://${code}`
 }
 
-export function parseLocation(text: string): Location | null {
-  const value = text.trim()
-  if (!value.startsWith(`${prefix}?`)) return null
-  const params = new URLSearchParams(value.slice(prefix.length))
-  const cabinetId = params.get('cabinet')
-  return cabinetId ? { cabinetId, doorId: params.get('door') } : null
+export function parseCode(text: string): string | null {
+  return /^hmi:\/\/([\w-]{8})$/.exec(text.trim())?.[1] ?? null
+}
+
+export function resolveCode(code: string): Promise<Location> {
+  return request<Location>(`/links/${encodeURIComponent(code)}`)
 }
 
 export async function findLocation({ cabinetId, doorId }: Location): Promise<CabinetDetail> {

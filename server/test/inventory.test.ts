@@ -250,3 +250,38 @@ test('cabinet and item operations preserve inventory and validate input', async 
     rmSync(directory, { recursive: true, force: true })
   }
 })
+
+test('links give each location one short code that outlives a deleted door', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'home-inventory-link-test-'))
+  const databaseUrl = `file:${join(directory, 'test.db')}`
+  execFileSync('npm', ['exec', 'prisma', 'migrate', 'deploy'], {
+    cwd: process.cwd(), env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'pipe',
+  })
+  const app = createApp(databaseUrl)
+
+  try {
+    const createCabinet = async (name: string) => (await app.inject({ method: 'POST', url: '/api/cabinets', payload: { name } })).json<{ id: string }>()
+    const cabinet = await createCabinet('Kitchen')
+    const otherCabinet = await createCabinet('Garage')
+    const door = (await app.inject({
+      method: 'POST', url: `/api/cabinets/${cabinet.id}/doors`, payload: { label: 'Left' },
+    })).json<{ id: string }>()
+    const link = (cabinetId: string, doorId: string | null) => app.inject({ method: 'POST', url: '/api/links', payload: { cabinetId, doorId } })
+
+    const doorCode = (await link(cabinet.id, door.id)).json<{ code: string }>().code
+    const cabinetCode = (await link(cabinet.id, null)).json<{ code: string }>().code
+    assert.match(doorCode, /^[\w-]{8}$/)
+    assert.notEqual(cabinetCode, doorCode)
+    assert.equal((await link(cabinet.id, door.id)).json<{ code: string }>().code, doorCode)
+    assert.equal((await link(otherCabinet.id, door.id)).statusCode, 404)
+    assert.equal((await link('missing', null)).statusCode, 404)
+    assert.equal((await app.inject({ method: 'GET', url: '/api/links/missing' })).statusCode, 404)
+
+    await app.inject({ method: 'DELETE', url: `/api/cabinets/${cabinet.id}/doors/${door.id}` })
+    const resolved = await app.inject({ method: 'GET', url: `/api/links/${doorCode}` })
+    assert.deepEqual(resolved.json(), { code: doorCode, cabinetId: cabinet.id, doorId: door.id })
+  } finally {
+    await app.close()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})

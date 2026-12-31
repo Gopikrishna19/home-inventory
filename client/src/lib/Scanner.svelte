@@ -2,7 +2,7 @@
   import { onDestroy, tick } from 'svelte'
   import QrScanner from 'qr-scanner'
   import { errorMessage } from './api'
-  import { parseLocation, type Location } from './location'
+  import { parseCode, resolveCode, type Location } from './location'
   import { readTags } from './nfc'
 
   let { onScan, labelled = false, disabled = false }: {
@@ -35,14 +35,16 @@
 
     async function handle(text: string) {
       if (handling || signal.aborted) return
-      const location = parseLocation(text)
-      if (!location) {
+      const code = parseCode(text)
+      if (!code) {
         error = 'That is not a Home Inventory location.'
         return
       }
       handling = true
       error = ''
       try {
+        const location = await resolveCode(code)
+        if (signal.aborted) return
         await onScan(location, signal)
         if (!signal.aborted) dialog.close()
       } catch (caught) {
