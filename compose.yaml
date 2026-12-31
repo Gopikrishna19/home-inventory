@@ -1,6 +1,8 @@
 services:
   inventory:
     build: .
+    # Rebuild on every `up` (cached when nothing changed), so pulled code is never served from a stale image.
+    pull_policy: build
     init: true
     restart: unless-stopped
     ports:

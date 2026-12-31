@@ -22,15 +22,17 @@ Open the Vite URL printed in the terminal. The frontend proxies API requests to 
 
 ## Production
 
-Run `./run-prod.sh` to install dependencies, build, apply migrations, and start the server. To do those steps yourself, run `npm ci`, `npm run build`, `npm run db:migrate`, then `npm start`. Fastify serves the built frontend and API on `127.0.0.1:3000` by default; `HOST` and `PORT` can override those defaults. It uses the same default database as development.
+Run `./start.sh` to install dependencies, build, apply migrations, and start the server. To do those steps yourself, run `npm ci`, `npm run build`, `npm run db:migrate`, then `npm start`. Fastify serves the built frontend and API on `127.0.0.1:3000` by default; `HOST` and `PORT` can override those defaults. It uses the same default database as development.
 
 ## Docker Compose
 
 ```sh
-docker compose up -d --build
+git clone https://github.com/Gopikrishna19/home-inventory.git
+cd home-inventory
+docker compose up
 ```
 
-This serves the app on `127.0.0.1:3000` and applies migrations on each start. `PORT` changes the published port, and `BIND_ADDRESS` changes the published interface. The database lives in the `inventory-data` volume: `docker compose down` keeps it, while `docker compose down -v` deletes it. It starts empty, separate from the local development database.
+No setup is needed beyond Docker. This serves the app on `127.0.0.1:3000`; add `-d` to run it in the background. Every `up` rebuilds from the current checkout (cached when nothing changed) and applies pending migrations, so run the same command after `git pull`. `PORT` changes the published port, and `BIND_ADDRESS` changes the published interface. The database lives in the `inventory-data` volume: `docker compose down` keeps it, while `docker compose down -v` deletes it. It starts empty, separate from the local development database.
 
 **This milestone has no authentication or HTTPS.** Do not expose it to untrusted networks. Passkeys, scanning, backup sync, PWA installation, and container deployment are not implemented yet.
 
