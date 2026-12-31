@@ -36,6 +36,8 @@ docker compose up
 
 No setup is needed beyond Docker. This serves the app on `127.0.0.1:3000`; add `-d` to run it in the background. Every `up` rebuilds from the current checkout (cached when nothing changed) and applies pending migrations, so run the same command after `git pull`. `PORT` changes the published port, and `BIND_ADDRESS` changes the published interface. The database lives in the `inventory-data` volume: `docker compose down` keeps it, while `docker compose down -v` deletes it. It starts empty, separate from the local development database.
 
+To upgrade a running deployment, run `./upgrade-docker.sh`. It pulls the latest code, rebuilds the images, stops the containers with `docker compose down`, and starts them in the background.
+
 ### HTTPS with DuckDNS
 
 Point your DuckDNS domain at the server's LAN IP, then run `cp .env.example .env`, set `DOMAIN` and `DUCKDNS_TOKEN`, and run `docker compose up -d`. This needs Docker Compose 2.24.4 or newer.
