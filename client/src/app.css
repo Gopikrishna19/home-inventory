@@ -150,20 +150,27 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 .scan-video video { display: block; width: 100%; border-radius: 0.5rem; }
 .list-card.scanned { animation: scanned 2.5s ease-out; }
 @keyframes scanned { 0%, 60% { box-shadow: 0 0 0 4px #8cc2a3; } 100% { box-shadow: 0 0 0 4px transparent; } }
-@media screen and (prefers-color-scheme: dark) {
-  :root { color-scheme: dark; color: #e3ebe5; background: #121815; }
+#app { display: flex; flex-direction: column; min-height: 100dvh; }
+main { width: 100%; flex: 1 0 auto; }
+.appearance { display: flex; justify-content: flex-end; padding: 0.75rem max(1.5rem, calc((100% - 70rem) / 2 + 1.5rem)); border-top: 1px solid #e0e8e1; }
+.appearance label { display: flex; align-items: center; gap: 0.5rem; color: #66776c; font-size: 0.85rem; }
+.appearance select { width: auto; padding: 0.35rem 0.5rem; }
+@media screen {
+:root[data-theme="dark"] { color-scheme: dark; color: #e3ebe5; background: #121815; }
+/* :where keeps these overrides at the same specificity as the light rules. */
+:where(:root[data-theme="dark"]) {
   a, nav a[aria-current="page"], .eyebrow { color: #8cc2a3; }
   .brand { color: #e3ebe5; }
   nav a, .page-heading > p:last-child, .action-card span, .muted, th, .empty p, .cabinet-card span,
   .list-row .item-name.out-of-stock, .stock-label, .item-note, .breadcrumbs li + li::before,
-  .row-action, .title-icon { color: #9bada1; }
+  .row-action, .title-icon, .appearance label { color: #9bada1; }
   .icon-action, .check-icon { color: #fff; }
   .list-row .icon-action { color: #9bada1; }
   .list-row .icon-action:hover, .list-row .icon-action:focus-visible { color: #fff; }
   .new-item::placeholder { color: #8cc2a3; }
   .site-header, .panel, .action-card, .empty, .table-wrap, .cabinet-card, .list-card, dialog { background: #1a221d; border-color: #2e3a33; }
   .cabinet-card:hover { border-color: #557663; }
-  th, td, .cabinet-list li { border-color: #2e3a33; }
+  th, td, .cabinet-list li, .appearance { border-color: #2e3a33; }
   input, select, textarea { color: #e3ebe5; background: #121815; border-color: #3d4d43; }
   button, .button { background: #3d735a; border-color: #3d735a; }
   button.secondary, .button.secondary { background: transparent; color: #a9d4bc; border-color: #3d4d43; }
@@ -175,6 +182,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
   .row-error { color: #f2a7a7; }
   dialog { color: #e3ebe5; }
   dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+}
 }
 @media screen { .print-label { display: none; } }
 @page { size: 2in 1in; margin: 0; }

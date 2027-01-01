@@ -11,6 +11,9 @@
   import Recovery from './lib/Recovery.svelte'
   import { errorMessage, request, signedOutEvent, type AppSession } from './lib/api'
   import { findLocation, focusList, type Location } from './lib/location'
+  import { saveAppearance, storedAppearance } from './lib/appearance'
+
+  let appearance = $state(storedAppearance())
 
   let route = $state(window.location.hash.slice(1) || '/')
   let session = $state<AppSession | null>(null)
@@ -111,3 +114,13 @@
     {/key}
   {/if}
 </main>
+<footer class="appearance">
+  <label>
+    Appearance
+    <select bind:value={appearance} onchange={() => saveAppearance(appearance)}>
+      <option value="device">Device</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  </label>
+</footer>
