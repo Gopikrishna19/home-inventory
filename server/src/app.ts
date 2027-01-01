@@ -5,7 +5,7 @@ import { registerAuth } from './auth.ts'
 import { BackupError, createBackup } from './backup.ts'
 import { createHttpServer } from './http.ts'
 import { databasePath } from './database.ts'
-import { restoreExistingDatabase, RestoreError, RestoreRollbackError } from './restore.ts'
+import { restoreExistingDrive, restoreExistingUpload, RestoreError, RestoreRollbackError } from './restore.ts'
 import type { FastifyRequest } from 'fastify'
 import { DriveError, type DriveFile } from './drive.ts'
 
@@ -85,13 +85,13 @@ export function createApp(databaseUrl: string, adminPassword: string, googleFetc
     const route = request.routeOptions.url
     if (!route?.startsWith('/api/')) return
     if (maintenance) throw Object.assign(new Error('The inventory is temporarily unavailable while restoring.'), { statusCode: 503 })
-    if (route === '/api/admin/backup/restore') return
+    if (route === '/api/admin/backup/restore' || route === '/api/admin/backup/upload') return
     trackedRequests.add(request)
     activeRequests += 1
   })
   app.addHook('onResponse', async (request) => finishRequest(request))
 
-  async function restore(expected: DriveFile) {
+  async function restore(action: () => Promise<void>) {
     if (maintenance) throw Object.assign(new Error('A restore is already in progress.'), { statusCode: 409 })
     maintenance = true
     let recoverable = true
@@ -110,7 +110,7 @@ export function createApp(databaseUrl: string, adminPassword: string, googleFetc
         })
       }
       await backup.stop()
-      await restoreExistingDatabase(databaseUrl, prisma, googleFetch, expected)
+      await action()
     } catch (error) {
       if (error instanceof RestoreRollbackError) recoverable = false
       throw error
@@ -151,7 +151,10 @@ export function createApp(databaseUrl: string, adminPassword: string, googleFetc
     return reply.code(500).send({ message: 'An unexpected server error occurred.' })
   })
 
-  const currentUser = registerAuth(app, prisma, adminPassword, databaseUrl, googleFetch, backup, restore)
+  const currentUser = registerAuth(app, prisma, adminPassword, databaseUrl, googleFetch, backup, {
+    drive: (expected: DriveFile) => restore(() => restoreExistingDrive(databaseUrl, prisma, googleFetch, expected)),
+    upload: (contents: Buffer) => restore(() => restoreExistingUpload(databaseUrl, prisma, contents)),
+  })
 
   app.get('/api/cabinets', async () => prisma.cabinet.findMany({
     orderBy: { name: 'asc' }, include: { _count: { select: { items: true } } },

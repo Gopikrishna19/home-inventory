@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte'
   import { downloadFile, errorMessage, request, type AccessUser, type AppSession, type BackupStatus, type GoogleConnection } from './api'
 
-  let { session, onChange }: { session: AppSession; onChange: () => Promise<void> } = $props()
+  let { session, route, onChange }: { session: AppSession; route: string; onChange: () => Promise<void> } = $props()
 
   let password = $state('')
   let homeName = $state(untrack(() => session.homeName))
@@ -16,10 +16,17 @@
   let clientSecret = $state('')
   let googleMessage = $state('')
   let backup = $state<BackupStatus | null>(null)
+  let uploadFile = $state<File | null>(null)
+  let uploadMessage = $state('')
+  let uploadLimitMiB = $state<number | undefined>()
+  let uploadLimitSaved = $state(false)
 
   const statusLabels = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Declined' }
   const statusOrder = { pending: 0, approved: 1, rejected: 2 }
   const sortedUsers = $derived([...users].sort((first, second) => statusOrder[first.status] - statusOrder[second.status]))
+  const pendingCount = $derived(users.filter((user) => user.status === 'pending').length)
+  const page = $derived(route.split('?')[0])
+  const section = $derived(page.startsWith('/admin/backup') ? 'backup' : page === '/admin/users' ? 'users' : 'application')
 
   async function run(action: () => Promise<void>) {
     busy = true
@@ -44,10 +51,22 @@
     google = await request<GoogleConnection>('/admin/google')
     clientId = google.clientId
     backup = await request<BackupStatus>('/admin/backup')
+    uploadLimitMiB = backup.uploadLimitMiB
   }
 
   async function setAutomaticBackup(enabled: boolean) {
     backup = await request<BackupStatus>('/admin/backup', { method: 'PUT', body: JSON.stringify({ enabled }) })
+  }
+
+  async function saveUploadLimit() {
+    if (uploadLimitMiB === undefined || !Number.isInteger(uploadLimitMiB) || uploadLimitMiB < 1 || uploadLimitMiB > 1024) {
+      throw new Error('Enter an upload limit between 1 and 1024 MiB.')
+    }
+    backup = await request<BackupStatus>('/admin/backup/upload-limit', {
+      method: 'PUT', body: JSON.stringify({ uploadLimitMiB }),
+    })
+    uploadLimitMiB = backup.uploadLimitMiB
+    uploadLimitSaved = true
   }
 
   async function checkBackup() {
@@ -69,11 +88,27 @@
   async function restoreBackup() {
     const file = backup?.remoteFile
     if (!file) return
-    if (!window.confirm('Replace this local inventory with the Drive backup? A copy of the current database will be kept on this device.')) return
+    if (!window.confirm('Replace this local inventory with the Drive backup? A copy of the current database will be kept on the server.')) return
     await request('/admin/backup/restore', { method: 'POST', body: JSON.stringify(file) })
     await onChange()
     await loadAdmin()
     googleMessage = 'Inventory restored from Google Drive.'
+  }
+
+  async function uploadBackup() {
+    if (!uploadFile) return
+    uploadMessage = ''
+    if (backup && uploadFile.size > backup.uploadLimitMiB * 1024 * 1024) {
+      throw new Error(`Database exceeds the ${backup.uploadLimitMiB} MiB upload limit.`)
+    }
+    const options = { method: 'POST', headers: { 'Content-Type': 'application/vnd.sqlite3' }, body: uploadFile }
+    await request('/admin/backup/upload/validate', options)
+    if (!window.confirm('Replace this inventory with the selected database? A copy of the current database will be kept on the server.')) return
+    await request('/admin/backup/upload', options)
+    uploadFile = null
+    await onChange()
+    await loadAdmin()
+    uploadMessage = 'Database restored. Check Google Drive backup status before uploading.'
   }
 
   async function saveGoogle() {
@@ -130,6 +165,7 @@
     untrack(() => run(loadAdmin))
     const interval = setInterval(() => {
       request<BackupStatus>('/admin/backup').then((result) => { backup = result }).catch((caught) => { error = errorMessage(caught) })
+      loadUsers().catch((caught) => { error = errorMessage(caught) })
     }, 15_000)
     return () => clearInterval(interval)
   })
@@ -138,13 +174,16 @@
     const result = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('google')
     if (result === 'connected') googleMessage = 'Google Drive connected.'
     if (result === 'failed') googleMessage = 'Could not connect to Google Drive. Check the client credentials, redirect URI and Drive API, then try again.'
-    if (result) history.replaceState(null, '', '#/admin')
+    if (result) window.location.hash = '#/admin/backup'
   })
 </script>
 
 <div class="page-title">
   <h1>Admin</h1>
-  {#if session.admin}<button class="secondary" type="button" disabled={busy} onclick={() => run(signOut)}>Sign out</button>{/if}
+  <div class="location-actions">
+    <a class="button secondary" href="#/">Back to inventory</a>
+    {#if session.admin}<button class="secondary" type="button" disabled={busy} onclick={() => run(signOut)}>Sign out</button>{/if}
+  </div>
 </div>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if !session.admin}
@@ -154,19 +193,56 @@
     <div class="button-row"><button type="submit" disabled={busy}>Sign in</button></div>
   </form>
 {:else}
-  <div class="split">
-    <section class="panel">
-      <h2>Settings</h2>
+  <nav class="admin-nav" aria-label="Admin">
+    <a href="#/admin" aria-current={section === 'application' ? 'page' : undefined}>Application</a>
+    <a href="#/admin/backup" aria-current={section === 'backup' ? 'page' : undefined}>Backup</a>
+    <a href="#/admin/users" aria-current={section === 'users' ? 'page' : undefined}>
+      Users{#if pendingCount}<span class="approval-badge" aria-label="{pendingCount} pending approvals">{pendingCount}</span>{/if}
+    </a>
+  </nav>
+  {#if section === 'application'}
+    <section class="panel form-panel">
+      <h2>Application name</h2>
       <form class="stack" onsubmit={(event) => { event.preventDefault(); run(saveSettings) }}>
         <label for="home-name">Home name</label>
         <input id="home-name" bind:value={homeName} maxlength="100" pattern=".*\S.*" required oninput={() => { saved = false }} />
         <div class="button-row"><button type="submit" disabled={busy}>Save</button></div>
         {#if saved}<p class="muted" role="status">Saved.</p>{/if}
       </form>
-      <h3>Backups</h3>
-      <p class="muted">Changes are grouped for up to five minutes before uploading. Failed uploads are retried.</p>
+    </section>
+  {:else if section === 'backup'}
+    <div class="backup-sections">
+      <section class="panel form-panel">
+        <h2>Backup settings</h2>
+        <p class="muted">Changes are grouped for up to five minutes before uploading. Failed uploads are retried.</p>
+        {#if backup}
+          <p>Automatic backups: {!backup.enabled ? 'Off' : backup.syncState === 'conflict' || backup.syncState === 'unavailable' ? 'Paused' : !backup.connected ? 'On (Google Drive not connected)' : 'On'}</p>
+          <button class="secondary" type="button" disabled={busy} onclick={() => run(() => setAutomaticBackup(!backup?.enabled))}>{backup.enabled ? 'Pause automatic backups' : 'Enable automatic backups'}</button>
+          <form class="stack upload-form" onsubmit={(event) => { event.preventDefault(); run(saveUploadLimit) }}>
+            <label for="upload-limit">Database upload limit (MiB)</label>
+            <input id="upload-limit" type="number" min="1" max="1024" step="1" bind:value={uploadLimitMiB} oninput={() => { uploadLimitSaved = false }} required />
+            <p class="muted">Larger uploads use more server memory. Choose between 1 and 1024 MiB.</p>
+            <div class="button-row"><button type="submit" disabled={busy}>Save upload limit</button></div>
+            {#if uploadLimitSaved}<p class="muted" role="status">Upload limit saved.</p>{/if}
+          </form>
+        {/if}
+      </section>
+      <section class="panel form-panel">
+        <h2>Manual backup</h2>
+        <p class="muted">Download the current inventory or restore a previously downloaded database.{#if backup} Upload limit: {backup.uploadLimitMiB} MiB.{/if}</p>
+        <div class="button-row"><button class="secondary" type="button" disabled={busy} onclick={() => run(() => downloadFile('/admin/backup/download', 'home-inventory.db'))}>Download database</button></div>
+        <form class="stack upload-form" onsubmit={(event) => { event.preventDefault(); run(uploadBackup) }}>
+          <label for="backup-file">Database to restore</label>
+          <input id="backup-file" type="file" accept=".db,application/vnd.sqlite3" onchange={(event) => { uploadFile = event.currentTarget.files?.[0] ?? null; uploadMessage = '' }} />
+          <div class="button-row"><button type="submit" disabled={busy || !uploadFile}>Upload database</button></div>
+        </form>
+        {#if uploadMessage}<p role="status">{uploadMessage}</p>{/if}
+      </section>
+    <section class="panel form-panel">
+      <h2>Google Drive</h2>
+      <p class="muted">Connect Google Drive to store backups.</p>
+      {#if googleMessage}<p role="status">{googleMessage}</p>{/if}
       {#if backup}
-        <p>Automatic backups: {!backup.enabled ? 'Off' : backup.syncState === 'conflict' || backup.syncState === 'unavailable' ? 'Paused' : 'On'}</p>
         {#if backup.inProgress}<p role="status">Backup in progress...</p>
         {:else if backup.pending}<p role="status">Changes waiting for backup.</p>{/if}
         {#if backup.syncState === 'checking'}<p role="status">Checking Drive backup...</p>{/if}
@@ -176,16 +252,9 @@
         <div class="button-row">
           <button type="button" disabled={busy || !backup.connected || backup.syncState === 'checking' || backup.syncState === 'unavailable'} onclick={() => run(backupNow)}>Back up now</button>
           <button class="secondary" type="button" disabled={busy || !backup.remoteFile || backup.syncState === 'checking'} onclick={() => run(restoreBackup)}>Restore from Drive</button>
-          <button class="secondary" type="button" disabled={busy} onclick={() => run(() => downloadFile('/admin/backup/download', 'home-inventory.db'))}>Download database</button>
           {#if backup.syncState === 'unavailable'}<button class="secondary" type="button" disabled={busy} onclick={() => run(checkBackup)}>Retry Drive check</button>{/if}
-          <button class="secondary" type="button" disabled={busy} onclick={() => run(() => setAutomaticBackup(!backup?.enabled))}>{backup.enabled ? 'Pause automatic backups' : 'Enable automatic backups'}</button>
         </div>
       {/if}
-    </section>
-    <section class="panel">
-      <h2>Google Drive</h2>
-      <p class="muted">Connect Google Drive to store backups.</p>
-      {#if googleMessage}<p role="status">{googleMessage}</p>{/if}
       {#if google}
         {#if google.connected}
           <p>Connected as {google.account}.</p>
@@ -208,17 +277,18 @@
         {/if}
       {/if}
     </section>
-  </div>
-  <section class="panel people-settings">
-    <h2>People</h2>
+    </div>
+  {:else}
+  <section>
+    <h2>Users</h2>
     {#if loading}
       {#if !error}<p class="muted">Loading people...</p>{/if}
     {:else if users.length === 0}
       <p class="muted">No one has requested access yet.</p>
     {:else}
-      <ul class="cabinet-list">
+      <ul class="user-cards">
         {#each sortedUsers as user (user.id)}
-          <li>
+          <li class="panel">
             <div><strong>{user.name}</strong><p class="muted">{statusLabels[user.status]} · {new Date(user.createdAt).toLocaleString()}</p></div>
             <div class="button-row">
               {#if user.status !== 'approved'}<button class="small" type="button" disabled={busy} onclick={() => run(() => setStatus(user, 'approved'))}>Approve</button>{/if}
@@ -231,5 +301,5 @@
       </ul>
     {/if}
   </section>
+  {/if}
 {/if}
-<p><a href="#/">Back to inventory</a></p>

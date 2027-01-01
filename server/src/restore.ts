@@ -54,6 +54,8 @@ async function validate(path: string) {
   try {
     const integrity = await prisma.$queryRawUnsafe<Array<{ integrity_check: string }>>('PRAGMA integrity_check')
     if (integrity.length !== 1 || integrity[0].integrity_check !== 'ok') throw new Error('Integrity check failed.')
+    const foreignKeys = await prisma.$queryRawUnsafe<Array<unknown>>('PRAGMA foreign_key_check')
+    if (foreignKeys.length) throw new Error('Foreign key check failed.')
     const tables = await prisma.$queryRawUnsafe<Array<{ name: string }>>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('Cabinet', 'Item', '_prisma_migrations')",
     )
@@ -69,6 +71,46 @@ async function validate(path: string) {
     throw new RestoreError(422, 'The backup is invalid, damaged, or from a newer app version. It was not installed.')
   } finally {
     await prisma.$disconnect()
+  }
+}
+
+async function validateSchema(path: string) {
+  try {
+    await execute('npm', ['exec', 'prisma', '--', 'migrate', 'diff', '--from-config-datasource', '--to-schema', 'prisma/schema.prisma', '--exit-code'], {
+      cwd: process.cwd(), env: { ...process.env, DATABASE_URL: `file:${path}` }, timeout: 120_000,
+    })
+  } catch {
+    throw new RestoreError(422, 'The backup schema does not match this app or could not be checked. It was not installed.')
+  }
+}
+
+async function prepareSnapshot(candidate: string, contents: Buffer) {
+  if (!contents.subarray(0, 16).equals(Buffer.from('SQLite format 3\0'))) {
+    throw new RestoreError(422, 'The backup is not a SQLite database. It was not installed.')
+  }
+  await writeFile(candidate, contents, { flag: 'wx', mode: 0o600 })
+  await validate(candidate)
+  await migrateDatabase(candidate)
+  await validate(candidate)
+  await validateSchema(candidate)
+  const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${candidate}` }) })
+  try {
+    const { uploadLimitMiB } = await prisma.backupState.findUniqueOrThrow({ where: { id: 1 } })
+    if (!Number.isInteger(uploadLimitMiB) || uploadLimitMiB < 1 || uploadLimitMiB > 1024) {
+      throw new RestoreError(422, 'The backup has an invalid upload limit. It was not installed.')
+    }
+  } finally {
+    await prisma.$disconnect()
+  }
+}
+
+export async function validateUpload(databaseUrl: string, contents: Buffer) {
+  const destination = databasePath(databaseUrl)
+  const directory = await mkdtemp(join(dirname(destination), `.${basename(destination)}-validate-`))
+  try {
+    await prepareSnapshot(join(directory, 'candidate.db'), contents)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
   }
 }
 
@@ -107,12 +149,7 @@ async function prepareDriveRestore(databaseUrl: string, candidate: string, googl
   })
   if (!response.ok) throw new RestoreError(502, `Could not download the Drive backup (Google returned ${response.status}).`)
   const contents = Buffer.from(await response.arrayBuffer())
-  if (!contents.subarray(0, 16).equals(Buffer.from('SQLite format 3\0'))) {
-    throw new RestoreError(422, 'The Drive backup is not a SQLite database. It was not installed.')
-  }
-  await writeFile(candidate, contents, { flag: 'wx', mode: 0o600 })
-  await validate(candidate)
-  await migrateDatabase(candidate)
+  await prepareSnapshot(candidate, contents)
   const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${candidate}` }) })
   try {
     const state = await prisma.backupState.findUniqueOrThrow({ where: { id: 1 } })
@@ -145,7 +182,7 @@ export async function restoreDatabase(databaseUrl: string, googleFetch: typeof f
 export class RestoreRollbackError extends Error {}
 
 export async function restoreExistingDatabase(
-  databaseUrl: string, prisma: PrismaClient, googleFetch: typeof fetch, expected: DriveFile,
+  databaseUrl: string, prisma: PrismaClient, prepare: (candidate: string) => Promise<void>,
 ) {
   const destination = databasePath(databaseUrl)
   const original = await lstat(destination, { bigint: true })
@@ -155,7 +192,7 @@ export async function restoreExistingDatabase(
   const previous = join(dirname(destination), `.${basename(destination)}-before-restore-${randomUUID()}.db`)
   let replaced = false
   try {
-    await prepareDriveRestore(databaseUrl, candidate, googleFetch, expected)
+    await prepare(candidate)
     if (hasSidecars(candidate)) throw new RestoreError(409, 'The prepared database has SQLite sidecars. It was not installed.')
     const beforeSnapshot = await lstat(destination, { bigint: true })
     if (beforeSnapshot.dev !== original.dev || beforeSnapshot.ino !== original.ino) {
@@ -201,6 +238,25 @@ export async function restoreExistingDatabase(
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
+}
+
+export async function restoreExistingDrive(databaseUrl: string, prisma: PrismaClient, googleFetch: typeof fetch, expected: DriveFile) {
+  await restoreExistingDatabase(databaseUrl, prisma, (candidate) => prepareDriveRestore(databaseUrl, candidate, googleFetch, expected))
+}
+
+export async function restoreExistingUpload(databaseUrl: string, prisma: PrismaClient, contents: Buffer) {
+  await restoreExistingDatabase(databaseUrl, prisma, async (candidate) => {
+    await prepareSnapshot(candidate, contents)
+    const restored = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${candidate}` }) })
+    try {
+      await restored.backupState.update({
+        where: { id: 1 },
+        data: { uploadedRevision: 0, clientId: null, account: null, driveFileId: null, driveModifiedAt: null, lastSuccessAt: null, lastError: null },
+      })
+    } finally {
+      await restored.$disconnect()
+    }
+  })
 }
 
 export async function createDatabase(databaseUrl: string) {

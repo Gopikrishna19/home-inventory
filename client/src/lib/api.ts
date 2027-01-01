@@ -34,6 +34,7 @@ export type AccessUser = { id: string; name: string; status: AccessStatus; creat
 export type GoogleConnection = { configured: boolean; connected: boolean; clientId: string; account: string | null }
 export type BackupStatus = {
   enabled: boolean
+  uploadLimitMiB: number
   connected: boolean
   pending: boolean
   inProgress: boolean

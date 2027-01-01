@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rmdir, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Transform, type Readable } from 'node:stream'
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
   type AuthenticationResponseJSON, type RegistrationResponseJSON,
@@ -12,6 +13,7 @@ import { registerGoogle } from './google.ts'
 import type { createBackup } from './backup.ts'
 import { createSessions, registerAdminLogin } from './sessions.ts'
 import type { DriveFile } from './drive.ts'
+import { validateUpload } from './restore.ts'
 
 type SignedInUser = { id: string; name: string }
 type Challenge = { name?: string; expiresAt: number }
@@ -56,7 +58,8 @@ function siteOf(request: FastifyRequest) {
 
 export function registerAuth(
   app: FastifyInstance, prisma: PrismaClient, adminPassword: string, databaseUrl: string,
-  googleFetch: typeof fetch, backup: ReturnType<typeof createBackup>, restore: (expected: DriveFile) => Promise<void>,
+  googleFetch: typeof fetch, backup: ReturnType<typeof createBackup>,
+  restore: { drive: (expected: DriveFile) => Promise<void>; upload: (contents: Buffer) => Promise<void> },
 ) {
   // Kept in memory, so a restart signs everyone out and sessions never reach a database backup.
   const sessions = createSessions()
@@ -114,6 +117,34 @@ export function registerAuth(
     isAdminActive: sessions.isAdminActive,
   })
 
+  app.addContentTypeParser('application/vnd.sqlite3', { parseAs: 'buffer', bodyLimit: 1024 * 1024 * 1024 }, (_request, body, done) => {
+    done(null, body)
+  })
+
+  async function limitUpload(request: FastifyRequest, _reply: unknown, payload: Readable) {
+    const { uploadLimitMiB } = await prisma.backupState.findUniqueOrThrow({ where: { id: 1 } })
+    if (!Number.isInteger(uploadLimitMiB) || uploadLimitMiB < 1 || uploadLimitMiB > 1024) {
+      throw httpError(500, 'The upload limit is invalid. Check the backup settings.')
+    }
+    const limit = uploadLimitMiB * 1024 * 1024
+    const tooLarge = () => httpError(413, `Database exceeds the ${uploadLimitMiB} MiB upload limit.`)
+    if (Number(request.headers['content-length']) > limit) throw tooLarge()
+    let received = 0
+    const limiter = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        received += chunk.length
+        if (received > limit) callback(tooLarge())
+        else callback(null, chunk)
+      },
+    })
+    payload.on('error', (error) => limiter.destroy(error))
+    limiter.on('error', () => {
+      payload.unpipe(limiter)
+      payload.resume()
+    })
+    return payload.pipe(limiter)
+  }
+
   app.get('/api/admin/backup', async (_request, reply) => {
     reply.header('cache-control', 'no-store')
     return backup.status()
@@ -148,6 +179,15 @@ export function registerAuth(
     backup.schedule()
     return backup.status()
   })
+  app.put<{ Body: { uploadLimitMiB: number } }>('/api/admin/backup/upload-limit', {
+    schema: bodySchema({ uploadLimitMiB: { type: 'integer', minimum: 1, maximum: 1024 } }),
+  }, async (request) => {
+    siteOf(request)
+    await prisma.backupState.update({
+      where: { id: 1 }, data: { uploadLimitMiB: request.body.uploadLimitMiB, revision: { increment: 1 } },
+    })
+    return backup.status()
+  })
   app.post<{ Body?: { override?: { fileId: string | null; modifiedTime: string | null } } }>('/api/admin/backup/now', async (request) => {
     const body: unknown = request.body
     if (body === undefined) return backup.manualBackup()
@@ -170,7 +210,19 @@ export function registerAuth(
     schema: bodySchema({ id: { type: 'string', minLength: 1 }, modifiedTime: { type: 'string', minLength: 1 } }),
   }, async (request, reply) => {
     siteOf(request)
-    await restore(request.body)
+    await restore.drive(request.body)
+    return reply.code(204).send()
+  })
+
+  app.post<{ Body: Buffer }>('/api/admin/backup/upload/validate', { preParsing: limitUpload }, async (request, reply) => {
+    siteOf(request)
+    await validateUpload(databaseUrl, request.body)
+    return reply.code(204).send()
+  })
+
+  app.post<{ Body: Buffer }>('/api/admin/backup/upload', { preParsing: limitUpload }, async (request, reply) => {
+    siteOf(request)
+    await restore.upload(request.body)
     return reply.code(204).send()
   })
 

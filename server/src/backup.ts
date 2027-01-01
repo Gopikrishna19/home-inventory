@@ -105,6 +105,7 @@ export function createBackup(
     const sameAccount = connected && state.clientId === credentials?.clientId && state.account === credentials?.account
     return {
       enabled: state.enabled,
+      uploadLimitMiB: state.uploadLimitMiB,
       connected,
       pending: state.revision > state.uploadedRevision
         || (connected && !sameAccount),
@@ -279,7 +280,10 @@ export function createBackup(
 
   async function stop() {
     stopped = true
-    if (timer) clearTimeout(timer)
+    if (timer) {
+      clearTimeout(timer)
+      timer = undefined
+    }
     if (checking) await checking
     if (inspecting) await inspecting
     if (active) {

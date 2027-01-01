@@ -38,7 +38,7 @@ Google Drive setup requires the server administrator's master password and a Goo
 ### Connect the app
 
 1. Open the app's `#/admin` page and sign in with the server administrator's master password. This is separate from your household passkey.
-2. In **Google Drive**, enter the Client ID and Client secret, then select **Save credentials**.
+2. Select **Backup**. In the **Google Drive** section, enter the Client ID and Client secret, then select **Save credentials**.
 3. Select **Connect to Google**, sign in to the Google account that should hold the backup, and approve access.
 4. Return to Admin and confirm the account is shown as connected. Automatic backups are enabled by default; inventory changes are grouped for up to five minutes before upload.
 
@@ -48,8 +48,10 @@ The app keeps one `home-inventory.db` backup in that Google account's Drive and 
 
 - **Back up now** uploads the current server inventory immediately.
 - **Restore from Drive** replaces the server inventory with the Drive backup. The app asks for confirmation and keeps a local rollback copy on the server.
-- **Download database** saves a consistent copy of the current server inventory to the device you're using. It works without connecting Google Drive.
+- In the **Manual backup** section, **Download database** saves a consistent copy of the current server inventory to the device you're using. It works without connecting Google Drive.
+- In the same section, select a previously downloaded database and choose **Upload database** to validate it. Confirm to replace the current inventory; a rollback copy is kept on the server. If Drive is connected, review the resulting backup conflict before uploading again.
 - If the app detects that the Drive backup changed unexpectedly, automatic uploads pause until you choose whether to replace Drive with the current server inventory (**Back up now**) or replace the server inventory with Drive (**Restore from Drive**). Read the confirmation carefully before proceeding. If Drive cannot be checked, reconnect or retry the check before resolving the backup status.
-- Use **Pause automatic backups** to turn off uploads, or **Enable automatic backups** to resume them.
+- In **Backup settings**, use **Pause automatic backups** to turn off uploads, or **Enable automatic backups** to resume them.
+- Set the database upload limit in **Backup settings**. It defaults to 128 MiB and can be set from 1 to 1,024 MiB. Uploads are buffered in server memory, so larger limits require more available memory. Restoring a database also restores its saved limit.
 
 Restoring from Drive happens on the server, not on the phone. A download is a separate copy; it does not replace the inventory currently in use.

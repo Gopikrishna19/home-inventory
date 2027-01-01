@@ -69,7 +69,7 @@
 <header class="site-header">
   <div class="header-content">
     <a class="brand" href="#/">{session?.homeName ?? 'Home Inventory'}</a>
-    {#if session?.userName && route.split('?')[0] !== '/admin'}
+    {#if session?.userName && !route.split('?')[0].startsWith('/admin')}
       <span class="scan-buttons">
         <Scanner onScan={openScanned} />
         <button class="icon-action" type="button" onclick={signOut} aria-label="Sign out {session.userName}" title="Sign out {session.userName}"><span class="material-symbols-outlined" aria-hidden="true">logout</span></button>
@@ -86,8 +86,8 @@
     {#if !error}<p class="muted">Loading...</p>{/if}
   {:else if session.recovery}
     <Recovery {session} onChange={loadSession} />
-  {:else if route.split('?')[0] === '/admin'}
-    <Admin {session} onChange={loadSession} />
+  {:else if route.split('?')[0] === '/admin' || route.split('?')[0].startsWith('/admin/')}
+    <Admin {session} {route} onChange={loadSession} />
   {:else if !session.userName}
     <SignIn homeName={session.homeName} autoPrompt={!signedOut} onSignIn={loadSession} />
   {:else}
