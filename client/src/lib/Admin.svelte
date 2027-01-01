@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { errorMessage, request, type AccessUser, type AppSession, type BackupStatus, type GoogleConnection } from './api'
+  import { downloadFile, errorMessage, request, type AccessUser, type AppSession, type BackupStatus, type GoogleConnection } from './api'
 
   let { session, onChange }: { session: AppSession; onChange: () => Promise<void> } = $props()
 
@@ -176,6 +176,7 @@
         <div class="button-row">
           <button type="button" disabled={busy || !backup.connected || backup.syncState === 'checking' || backup.syncState === 'unavailable'} onclick={() => run(backupNow)}>Back up now</button>
           <button class="secondary" type="button" disabled={busy || !backup.remoteFile || backup.syncState === 'checking'} onclick={() => run(restoreBackup)}>Restore from Drive</button>
+          <button class="secondary" type="button" disabled={busy} onclick={() => run(() => downloadFile('/admin/backup/download', 'home-inventory.db'))}>Download database</button>
           {#if backup.syncState === 'unavailable'}<button class="secondary" type="button" disabled={busy} onclick={() => run(checkBackup)}>Retry Drive check</button>{/if}
           <button class="secondary" type="button" disabled={busy} onclick={() => run(() => setAutomaticBackup(!backup?.enabled))}>{backup.enabled ? 'Pause automatic backups' : 'Enable automatic backups'}</button>
         </div>

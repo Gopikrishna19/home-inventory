@@ -61,6 +61,24 @@ export async function request<Result>(path: string, options?: RequestInit): Prom
   return response.json() as Promise<Result>
 }
 
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const response = await fetch(`/api${path}`)
+  if (!response.ok) {
+    if (response.status === 401 && path !== '/admin/login') window.dispatchEvent(new Event(signedOutEvent))
+    const body: { message?: string } = await response.json().catch(() => ({}))
+    throw new Error(body.message ?? `Request failed (${response.status}).`)
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.hidden = true
+  link.href = url
+  link.download = filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.'
 }

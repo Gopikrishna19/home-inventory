@@ -74,6 +74,7 @@ test('backups are consistent, survive changes in flight, and update a moved Driv
   const cookie = await signInAdmin(app)
   const adminHeaders = { ...headers, cookie }
   assert.equal((await app.inject({ url: '/api/admin/backup' })).statusCode, 401)
+  assert.equal((await app.inject({ url: '/api/admin/backup/download' })).statusCode, 401)
   await prisma.cabinet.create({ data: { name: 'Before backup' } })
 
   let releaseUpload: (() => void) | undefined
@@ -87,9 +88,9 @@ test('backups are consistent, survive changes in flight, and update a moved Driv
   let state = (await app.inject({ url: '/api/admin/backup', headers: adminHeaders })).json<{ pending: boolean; lastSuccessAt: string }>()
   assert.equal(state.pending, true)
   assert.ok(state.lastSuccessAt)
-  const readSnapshot = async () => {
+  const readSnapshot = async (content: Buffer = uploadedContent) => {
     const snapshotUrl = `file:${join(directory, 'restored.db')}`
-    writeFileSync(join(directory, 'restored.db'), uploadedContent)
+    writeFileSync(join(directory, 'restored.db'), content)
     const restored = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: snapshotUrl }) })
     try {
       const integrity = await restored.$queryRawUnsafe<Array<{ integrity_check: string }>>('PRAGMA integrity_check')
@@ -99,6 +100,12 @@ test('backups are consistent, survive changes in flight, and update a moved Driv
       await restored.$disconnect()
     }
   }
+  const databaseDownload = await app.inject({ url: '/api/admin/backup/download', headers: adminHeaders })
+  assert.equal(databaseDownload.statusCode, 200)
+  assert.equal(databaseDownload.headers['cache-control'], 'no-store')
+  assert.equal(databaseDownload.headers['content-type'], 'application/vnd.sqlite3')
+  assert.equal(databaseDownload.headers['content-disposition'], 'attachment; filename="home-inventory.db"')
+  assert.deepEqual(await readSnapshot(databaseDownload.rawPayload), ['Before backup', 'During backup'])
   assert.deepEqual(await readSnapshot(), ['Before backup'])
 
   // The fake Drive search returns the same ID regardless of its parent folder.

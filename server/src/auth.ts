@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { mkdtemp, readFile, rmdir, unlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
   type AuthenticationResponseJSON, type RegistrationResponseJSON,
@@ -114,6 +117,25 @@ export function registerAuth(
   app.get('/api/admin/backup', async (_request, reply) => {
     reply.header('cache-control', 'no-store')
     return backup.status()
+  })
+  app.get('/api/admin/backup/download', async (_request, reply) => {
+    const directory = await mkdtemp(join(tmpdir(), 'home-inventory-download-'))
+    const snapshot = join(directory, 'home-inventory.db')
+    try {
+      await prisma.$executeRaw`VACUUM INTO ${snapshot}`
+      const content = await readFile(snapshot)
+      return reply
+        .header('cache-control', 'no-store')
+        .header('content-type', 'application/vnd.sqlite3')
+        .header('content-disposition', 'attachment; filename="home-inventory.db"')
+        .header('x-content-type-options', 'nosniff')
+        .send(content)
+    } finally {
+      await unlink(snapshot).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error
+      })
+      await rmdir(directory)
+    }
   })
   app.post('/api/admin/backup/check', async () => {
     await backup.recheck()
