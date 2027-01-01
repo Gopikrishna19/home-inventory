@@ -1,20 +1,18 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
   type AuthenticationResponseJSON, type RegistrationResponseJSON,
 } from '@simplewebauthn/server'
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { PrismaClient } from '../generated/prisma/client.ts'
 import { registerGoogle } from './google.ts'
 import type { createBackup } from './backup.ts'
+import { createSessions, registerAdminLogin } from './sessions.ts'
 
 type SignedInUser = { id: string; name: string }
-type Session = { kind: 'user' | 'admin'; userId?: string; expiresAt: number }
 type Challenge = { name?: string; expiresAt: number }
 
 const minute = 60_000
-const sessionMinutes = { user: 12 * 60, admin: 60 }
-const maxPasswordFailures = 5
 const publicRoutes = new Set([
   '/api/session', '/api/auth/register/options', '/api/auth/register', '/api/auth/login/options', '/api/auth/login',
   '/api/auth/logout', '/api/admin/login', '/api/admin/logout', '/api/google/callback',
@@ -39,10 +37,6 @@ function httpError(statusCode: number, message: string) {
   return Object.assign(new Error(message), { statusCode })
 }
 
-function digest(value: string) {
-  return createHash('sha256').update(value).digest()
-}
-
 function removeExpired(entries: Map<string, { expiresAt: number }>) {
   for (const [key, entry] of entries) if (entry.expiresAt <= Date.now()) entries.delete(key)
 }
@@ -61,34 +55,10 @@ export function registerAuth(
   googleFetch: typeof fetch, backup: ReturnType<typeof createBackup>,
 ) {
   // Kept in memory, so a restart signs everyone out and sessions never reach a database backup.
-  const sessions = new Map<string, Session>()
+  const sessions = createSessions()
   const challenges = new Map<string, Challenge>()
   const users = new WeakMap<FastifyRequest, SignedInUser>()
-  let passwordFailures = 0
-  let passwordLockedUntil = 0
-
-  function sessionToken(request: FastifyRequest, kind: Session['kind']) {
-    return request.headers.cookie?.split('; ').find((cookie) => cookie.startsWith(`${kind}=`))?.slice(kind.length + 1)
-  }
-
-  function findSession(request: FastifyRequest, kind: Session['kind']) {
-    const session = sessions.get(sessionToken(request, kind) ?? '')
-    return session?.kind === kind && session.expiresAt > Date.now() ? session : undefined
-  }
-
-  function startSession(request: FastifyRequest, reply: FastifyReply, kind: Session['kind'], userId?: string) {
-    removeExpired(sessions)
-    const token = randomBytes(32).toString('base64url')
-    sessions.set(token, { kind, userId, expiresAt: Date.now() + sessionMinutes[kind] * minute })
-    const secure = request.headers.origin?.startsWith('https:') ? '; Secure' : ''
-    reply.header('set-cookie', `${kind}=${token}; Path=/api; HttpOnly; SameSite=Strict${secure}`)
-  }
-
-  function endSession(request: FastifyRequest, reply: FastifyReply, kind: Session['kind']) {
-    sessions.delete(sessionToken(request, kind) ?? '')
-    reply.header('set-cookie', `${kind}=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0`)
-    return reply.code(204).send()
-  }
+  const { token: sessionToken, find: findSession, start: startSession, end: endSession } = sessions
 
   // Read from the database every time, so revoking access takes effect immediately.
   async function findUser(request: FastifyRequest) {
@@ -137,10 +107,7 @@ export function registerAuth(
   registerGoogle(app, databaseUrl, {
     fetch: googleFetch,
     adminToken: (request) => sessionToken(request, 'admin'),
-    isAdminActive: (token) => {
-      const session = sessions.get(token)
-      return session?.kind === 'admin' && session.expiresAt > Date.now()
-    },
+    isAdminActive: sessions.isAdminActive,
   })
 
   app.get('/api/admin/backup', async (_request, reply) => {
@@ -225,23 +192,7 @@ export function registerAuth(
   })
   app.post('/api/auth/logout', async (request, reply) => endSession(request, reply, 'user'))
 
-  app.post<{ Body: { password: string } }>('/api/admin/login', {
-    schema: bodySchema({ password: { type: 'string', maxLength: 1000 } }),
-  }, async (request, reply) => {
-    if (passwordLockedUntil > Date.now()) throw httpError(429, 'Too many wrong passwords. Wait a minute and try again.')
-    if (!timingSafeEqual(digest(request.body.password), digest(adminPassword))) {
-      passwordFailures += 1
-      if (passwordFailures >= maxPasswordFailures) {
-        passwordFailures = 0
-        passwordLockedUntil = Date.now() + minute
-      }
-      throw httpError(401, 'Wrong password.')
-    }
-    passwordFailures = 0
-    startSession(request, reply, 'admin')
-    return reply.code(204).send()
-  })
-  app.post('/api/admin/logout', async (request, reply) => endSession(request, reply, 'admin'))
+  registerAdminLogin(app, sessions, adminPassword)
 
   app.get('/api/admin/users', async () => prisma.user.findMany({
     orderBy: { createdAt: 'desc' }, select: { id: true, name: true, status: true, createdAt: true },

@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto'
 import { chmod, open, readFile, rename, unlink } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { databasePath } from './database.ts'
 
 const driveScope = 'https://www.googleapis.com/auth/drive.file'
 const tokenUrl = 'https://oauth2.googleapis.com/token'
-type Credentials = { clientId: string; clientSecret: string; refreshToken?: string; account?: string }
+export type GoogleCredentials = { clientId: string; clientSecret: string; refreshToken?: string; account?: string }
 type Pending = { adminToken: string; origin: string; expiresAt: number; generation: number }
 type TokenResponse = { access_token?: string; refresh_token?: string; scope?: string }
 
@@ -14,11 +15,10 @@ function failure(statusCode: number, message: string) {
 }
 
 export function googleCredentialsPath(databaseUrl: string) {
-  const databasePath = decodeURIComponent(databaseUrl.replace(/^file:/, '').split('?')[0])
-  return join(dirname(resolve(databasePath)), 'google-credentials.json')
+  return join(dirname(databasePath(databaseUrl)), 'google-credentials.json')
 }
 
-export async function readGoogleCredentials(databaseUrl: string): Promise<Credentials | null> {
+export async function readGoogleCredentials(databaseUrl: string): Promise<GoogleCredentials | null> {
   let contents: string
   try {
     contents = await readFile(googleCredentialsPath(databaseUrl), 'utf8')
@@ -38,7 +38,7 @@ export async function readGoogleCredentials(databaseUrl: string): Promise<Creden
     || ('account' in data && typeof data.account !== 'string')) {
     throw new Error('Invalid Google credentials file.')
   }
-  return data as Credentials
+  return data as GoogleCredentials
 }
 
 export function registerGoogle(
@@ -59,7 +59,7 @@ export function registerGoogle(
 
   const readCredentials = () => readGoogleCredentials(databaseUrl)
 
-  async function saveCredentials(credentials: Credentials) {
+  async function saveCredentials(credentials: GoogleCredentials) {
     const temporaryPath = `${credentialsPath}.${randomBytes(12).toString('hex')}.tmp`
     try {
       const file = await open(temporaryPath, 'wx', 0o600)

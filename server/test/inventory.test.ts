@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -11,6 +11,7 @@ import { createSignedInApp } from './passkey.ts'
 test('cabinet and item operations preserve inventory and validate input', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'home-inventory-test-'))
   const databaseUrl = `file:${join(directory, 'test.db')}`
+  writeFileSync(join(directory, 'test.db'), '')
   execFileSync('npm', ['exec', 'prisma', 'migrate', 'deploy'], {
     cwd: process.cwd(),
     env: { ...process.env, DATABASE_URL: databaseUrl },
@@ -20,6 +21,7 @@ test('cabinet and item operations preserve inventory and validate input', async 
   test('bulk moves preserve items, validate locations, and record cross-cabinet moves atomically', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'home-inventory-move-test-'))
     const databaseUrl = `file:${join(directory, 'test.db')}`
+    writeFileSync(join(directory, 'test.db'), '')
     execFileSync('npm', ['exec', 'prisma', 'migrate', 'deploy'], {
       cwd: process.cwd(), env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'pipe',
     })
@@ -254,6 +256,7 @@ test('cabinet and item operations preserve inventory and validate input', async 
 test('links give each location one short code that outlives a deleted door', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'home-inventory-link-test-'))
   const databaseUrl = `file:${join(directory, 'test.db')}`
+  writeFileSync(join(directory, 'test.db'), '')
   execFileSync('npm', ['exec', 'prisma', 'migrate', 'deploy'], {
     cwd: process.cwd(), env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'pipe',
   })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -10,6 +10,7 @@ import { adminPassword, cookieFrom, createPasskey, signInAdmin } from './passkey
 async function startApp(context: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'home-inventory-auth-test-'))
   const databaseUrl = `file:${join(directory, 'test.db')}`
+  writeFileSync(join(directory, 'test.db'), '')
   execFileSync('npm', ['exec', 'prisma', 'migrate', 'deploy'], {
     cwd: process.cwd(), env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'pipe',
   })

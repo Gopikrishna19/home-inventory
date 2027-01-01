@@ -22,7 +22,17 @@ The admin can optionally save a Google OAuth web application's client ID and sec
 
 The credentials and refresh token live in `google-credentials.json` beside the database, not in the database itself. Protect that file: it grants access to the app's Drive files. In Docker it is stored in the `inventory-data` volume. Removing credentials in Admin deletes the local file but does not revoke access in your Google account or delete Drive files. Keep the same OAuth client ID to access files created by this app after a server restore.
 
-Automatic backups are enabled by default and group changes for up to five minutes before uploading when Drive is connected. Uploads run in the background, retry after failures, and use a consistent SQLite snapshot. Admin can pause automatic backups, run one immediately, and see the last success or an error. The app creates one `home-inventory.db` file in My Drive and updates that same file; it can be moved to another folder within the same My Drive. An existing backup keeps its original name. Google may remove older versions after 30 days or 100 newer revisions. Changes are not protected in Drive until an upload succeeds. In-app restore and downloading a backup are not implemented yet.
+Automatic backups are enabled by default and group changes for up to five minutes before uploading when Drive is connected. Uploads run in the background, retry after failures, and use a consistent SQLite snapshot. Admin can pause automatic backups, run one immediately, and see the last success or an error. The app creates one `home-inventory.db` file in My Drive and updates that same file; it can be moved to another folder within the same My Drive. An existing backup keeps its original name. Google may remove older versions after 30 days or 100 newer revisions. Changes are not protected in Drive until an upload succeeds.
+
+Use only **one inventory per Google account and OAuth client**. Two installations using the same account and client can overwrite the same Drive backup, even if they use different folders.
+
+### Recovery
+
+If the database is missing but the Google connection remains, the app attempts to restore its Drive backup before applying migrations. If it cannot restore, it opens a recovery screen instead of creating an empty database. Sign in with the master password, resolve the error, and retry. The app refuses to overwrite a database or proceed when SQLite sidecar files are present without it.
+
+If the entire volume was lost, sign in on the recovery screen, enter the same Google OAuth client ID and secret, and connect the same Google account. Select **Restore backup**, then restart the app (for Docker, run `docker compose restart inventory`). Recovery validates and migrates a temporary copy before installing it; it does not upload a backup.
+
+For a genuinely new installation, select **Start a new inventory** on the recovery screen and confirm, then restart. If a previously unassociated Drive backup is later found, backups fail rather than overwrite it. A failed initial upload may also require recovery if Drive received the file but the app could not record the successful upload.
 
 ## Requirements
 
@@ -34,17 +44,16 @@ Automatic backups are enabled by default and group changes for up to five minute
 npm install
 cp server/.env.example server/.env # then set ADMIN_PASSWORD in server/.env
 chmod 600 server/.env
-npm run db:migrate
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal. Local development reads `server/.env`, which is ignored by Git; there is no default master password. Restart the server after changing the file. Environment variables already set in the shell take precedence. The frontend proxies API requests to Fastify on port 3000. The default SQLite database is `server/prisma/home-inventory.db`; it persists across restarts. Set `DATABASE_URL` in `server/.env` or the shell to choose another SQLite `file:` URL; migrations use the same setting.
+Open the Vite URL printed in the terminal. On first startup, sign in on the recovery screen and choose **Start a new inventory**, then restart the server. Local development reads `server/.env`, which is ignored by Git; there is no default master password. Restart the server after changing the file. Environment variables already set in the shell take precedence. The frontend proxies API requests to Fastify on port 3000. The default SQLite database is `server/prisma/home-inventory.db`; it persists across restarts. Set `DATABASE_URL` in `server/.env` or the shell to choose another SQLite `file:` path; migrations use the same setting. Paths are literal and do not support query parameters.
 
 If upgrading an existing installation, stop every process using the database before renaming `inventory.db` to `home-inventory.db` in the same directory. Preserve and rename any SQLite sidecar files (`-wal`, `-shm`, or `-journal`) to match. The app refuses to create the new default database while only the old database remains, preventing an accidental empty inventory.
 
 ## Production
 
-Set `ADMIN_PASSWORD`, then run `./start.sh` to install dependencies, build, apply migrations, and start the server. To do those steps yourself, run `npm ci`, `npm run build`, `npm run db:migrate`, then `npm start`. Fastify serves the built frontend and API on `127.0.0.1:3000` by default; `HOST` and `PORT` can override those defaults. It uses the same default database as development.
+Set `ADMIN_PASSWORD`, then run `./start.sh` to install dependencies, build, and start the server. To do those steps yourself, run `npm ci`, `npm run build`, then `npm start`. Startup applies migrations to an existing database; `npm run db:migrate` refuses to create a missing database. Fastify serves the built frontend and API on `127.0.0.1:3000` by default; `HOST` and `PORT` can override those defaults. It uses the same default database as development.
 
 ## Docker Compose
 
@@ -55,7 +64,7 @@ cp .env.example .env # then set ADMIN_PASSWORD in .env
 docker compose up
 ```
 
-This serves the app on `http://localhost:3000`, reachable only from the same machine; add `-d` to run it in the background. Every `up` rebuilds from the current checkout (cached when nothing changed) and applies pending migrations, so run the same command after `git pull`. `PORT` changes the published port, and `BIND_ADDRESS` changes the published interface. The database lives in the `inventory-data` volume: `docker compose down` keeps it, while `docker compose down -v` deletes it. It starts empty, separate from the local development database.
+This serves the app on `http://localhost:3000`, reachable only from the same machine; add `-d` to run it in the background. Every `up` rebuilds from the current checkout (cached when nothing changed) and applies pending migrations to an existing database, so run the same command after `git pull`. `PORT` changes the published port, and `BIND_ADDRESS` changes the published interface. The database lives in the `inventory-data` volume: `docker compose down` keeps it, while `docker compose down -v` deletes it. A new volume needs the explicit setup choice above and is separate from the local development database.
 
 To upgrade a running deployment, run `./upgrade-docker.sh`. It pulls the latest code, rebuilds the images, stops the containers with `docker compose down`, and starts them in the background.
 

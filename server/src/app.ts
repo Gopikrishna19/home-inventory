@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto'
-import Fastify from 'fastify'
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 import { PrismaClient, Prisma } from '../generated/prisma/client.ts'
 import { registerAuth } from './auth.ts'
 import { BackupError, createBackup } from './backup.ts'
+import { createHttpServer } from './http.ts'
+import { databasePath } from './database.ts'
 
 type CabinetBody = { name: string; notes?: string | null }
 type ItemBody = { name: string; notes?: string | null; quantity: number; cabinetId: string; doorId?: string | null }
@@ -63,18 +64,8 @@ const itemSchema = {
 }
 
 export function createApp(databaseUrl: string, adminPassword: string, googleFetch: typeof fetch = fetch) {
-  const app = Fastify({
-    logger: {
-      serializers: {
-        req(request) {
-          const url = request.url?.startsWith('/api/google/callback') ? '/api/google/callback' : request.url
-          return { method: request.method, url, host: request.host, remoteAddress: request.ip }
-        },
-      },
-    },
-    ajv: { customOptions: { removeAdditional: false } },
-  })
-  const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: databaseUrl }) })
+  const app = createHttpServer()
+  const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${databasePath(databaseUrl)}` }) })
   const backup = createBackup(prisma, databaseUrl, googleFetch, app.log)
 
   app.addHook('onReady', async () => { backup.schedule() })

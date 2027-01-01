@@ -16,6 +16,7 @@ const headers = { host: 'home.test', origin: 'https://home.test' }
 test('backups are consistent, survive changes in flight, and update a moved Drive file', async (context) => {
   const directory = mkdtempSync(join(tmpdir(), 'home-inventory-backup-test-'))
   const databaseUrl = `file:${join(directory, 'test.db')}`
+  writeFileSync(join(directory, 'test.db'), '')
   execFileSync('npm', ['exec', 'prisma', 'migrate', 'deploy'], {
     cwd: process.cwd(), env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'pipe',
   })
@@ -124,9 +125,11 @@ test('backups are consistent, survive changes in flight, and update a moved Driv
 test('backup settings and ambiguous Drive files are handled safely', async (context) => {
   const directory = mkdtempSync(join(tmpdir(), 'home-inventory-backup-test-'))
   const databaseUrl = `file:${join(directory, 'test.db')}`
+  writeFileSync(join(directory, 'test.db'), '')
   execFileSync('npm', ['exec', 'prisma', 'migrate', 'deploy'], {
     cwd: process.cwd(), env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'pipe',
   })
+
   writeFileSync(join(directory, 'google-credentials.json'), JSON.stringify({
     clientId: 'client-id', clientSecret: 'client-secret', refreshToken: 'refresh-token', account: 'person@example.test',
   }), { mode: 0o600 })
@@ -154,9 +157,40 @@ test('backup settings and ambiguous Drive files are handled safely', async (cont
   assert.equal((await app.inject({ url: '/api/admin/backup', headers: adminHeaders })).json<{ pending: boolean }>().pending, true)
 })
 
+test('a new inventory does not overwrite an existing unassociated Drive backup', async (context) => {
+  const directory = mkdtempSync(join(tmpdir(), 'home-inventory-backup-test-'))
+  const databaseUrl = `file:${join(directory, 'test.db')}`
+  writeFileSync(join(directory, 'test.db'), '')
+  execFileSync('npm', ['exec', 'prisma', 'migrate', 'deploy'], {
+    cwd: process.cwd(), env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'pipe',
+  })
+  writeFileSync(join(directory, 'google-credentials.json'), JSON.stringify({
+    clientId: 'client-id', clientSecret: 'client-secret', refreshToken: 'refresh-token', account: 'person@example.test',
+  }))
+  let uploaded = false
+  const googleFetch: typeof fetch = async (input) => {
+    const url = new URL(String(input))
+    if (url.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 'access-token' })
+    if (url.pathname === '/drive/v3/files') return Response.json({ files: [{ id: 'existing' }] })
+    uploaded = true
+    return Response.json({})
+  }
+  const app = createApp(databaseUrl, adminPassword, googleFetch)
+  context.after(async () => {
+    await app.close()
+    rmSync(directory, { recursive: true, force: true })
+  })
+  const cookie = await signInAdmin(app)
+  const result = await app.inject({ method: 'POST', url: '/api/admin/backup/now', headers: { ...headers, cookie } })
+  assert.equal(result.statusCode, 409)
+  assert.match(result.json<{ message: string }>().message, /unassociated inventory/)
+  assert.equal(uploaded, false)
+})
+
 test('automatic backup coalesces changes, retries failures, and resumes after restart', async (context) => {
   const directory = mkdtempSync(join(tmpdir(), 'home-inventory-backup-test-'))
   const databaseUrl = `file:${join(directory, 'test.db')}`
+  writeFileSync(join(directory, 'test.db'), '')
   execFileSync('npm', ['exec', 'prisma', 'migrate', 'deploy'], {
     cwd: process.cwd(), env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'pipe',
   })

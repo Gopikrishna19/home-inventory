@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import type { PrismaClient } from '../generated/prisma/client.ts'
 import { readGoogleCredentials } from './google.ts'
+import { DriveError, findDriveBackup } from './drive.ts'
 
 const debounceMs = 5 * 60_000
-const backupQuery = "appProperties has { key='app' and value='home-nfc-inventory' } and appProperties has { key='role' and value='sqlite-backup' } and trashed = false"
 
 export class BackupError extends Error {
   constructor(public statusCode: number, message: string) {
@@ -69,45 +69,18 @@ export function createBackup(
     try {
       await prisma.$executeRaw`VACUUM INTO ${snapshot}`
       const content = await readFile(snapshot)
-      const tokenResponse = await googleFetch('https://oauth2.googleapis.com/token', {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          client_id: credentials.clientId, client_secret: credentials.clientSecret,
-          refresh_token: credentials.refreshToken, grant_type: 'refresh_token',
-        }),
-        signal: AbortSignal.timeout(30_000),
-      })
-      if (!tokenResponse.ok) {
-        respectRetryAfter(tokenResponse)
-        if (tokenResponse.status === 429 || tokenResponse.status >= 500) throw failure(502, `Google authorization is temporarily unavailable (${tokenResponse.status}).`)
-        throw failure(502, 'Google authorization failed. Reconnect Google Drive.')
-      }
-      const token: { access_token?: string } = await tokenResponse.json()
-      if (!token.access_token) throw failure(502, 'Google did not return an access token.')
-      const query = new URL('https://www.googleapis.com/drive/v3/files')
-      query.search = new URLSearchParams({ q: backupQuery, spaces: 'drive', fields: 'nextPageToken,files(id)', pageSize: '2' }).toString()
-      const search = await googleFetch(query, {
-        headers: { authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(30_000),
-      })
-      if (!search.ok) {
-        respectRetryAfter(search)
-        throw failure(502, `Could not find the Drive backup (Google returned ${search.status}).`)
-      }
-      const matches: { files?: Array<{ id: string }>; nextPageToken?: string } = await search.json()
-      if (!Array.isArray(matches.files)) throw failure(502, 'Google returned an invalid backup file list.')
-      if (matches.files.length > 1 || matches.nextPageToken) {
-        throw failure(409, 'More than one backup file was found in Drive. Resolve the duplicates before backing up.')
-      }
+      const { accessToken, file: existing } = await findDriveBackup(credentials, googleFetch)
       const current = await readGoogleCredentials(databaseUrl)
       if (current?.clientId !== credentials.clientId || current.refreshToken !== credentials.refreshToken || current.account !== credentials.account) {
         throw failure(409, 'Google Drive connection changed during the backup. Try again.')
       }
       let upload: Response
-      const existing = matches.files[0]
       if (existing) {
+        if (state.clientId !== credentials.clientId || state.account !== credentials.account) {
+          throw failure(409, 'An existing Drive backup belongs to an unassociated inventory. Restore it instead of overwriting it.')
+        }
         upload = await googleFetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existing.id)}?uploadType=media`, {
-          method: 'PATCH', headers: { authorization: `Bearer ${token.access_token}`, 'content-type': 'application/vnd.sqlite3' },
+          method: 'PATCH', headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/vnd.sqlite3' },
           body: content, signal: AbortSignal.timeout(120_000),
         })
       } else {
@@ -121,12 +94,12 @@ export function createBackup(
           content, Buffer.from(`\r\n--${boundary}--\r\n`),
         ])
         upload = await googleFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
-          method: 'POST', headers: { authorization: `Bearer ${token.access_token}`, 'content-type': `multipart/related; boundary=${boundary}` },
+          method: 'POST', headers: { authorization: `Bearer ${accessToken}`, 'content-type': `multipart/related; boundary=${boundary}` },
           body, signal: AbortSignal.timeout(120_000),
         })
       }
       if (!upload.ok) {
-        respectRetryAfter(upload)
+        respectRetryAfter(upload.status, upload.headers.get('retry-after'))
         throw failure(502, `Google Drive backup failed (Google returned ${upload.status}).`)
       }
       const afterUpload = await readGoogleCredentials(databaseUrl)
@@ -140,6 +113,12 @@ export function createBackup(
           clientId: credentials.clientId, account: credentials.account,
         },
       })
+    } catch (error) {
+      if (error instanceof DriveError) {
+        respectRetryAfter(error.googleStatus, error.retryAfter)
+        throw failure(error.statusCode, error.message)
+      }
+      throw error
     } finally {
       await unlink(snapshot).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'ENOENT') throw error
@@ -148,9 +127,8 @@ export function createBackup(
     }
   }
 
-  function respectRetryAfter(response: Response) {
-    if (response.status !== 429 && response.status !== 503) return
-    const header = response.headers.get('retry-after')
+  function respectRetryAfter(status?: number, header?: string | null) {
+    if (status !== 429 && status !== 503) return
     if (!header) return
     const seconds = Number(header)
     const retryAt = Number.isFinite(seconds) ? Date.now() + seconds * 1000 : Date.parse(header)

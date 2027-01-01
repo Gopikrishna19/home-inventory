@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -47,5 +47,15 @@ test('local server reads its password from the environment file and has no defau
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password }),
   })
   assert.equal((await login('admin')).status, 401)
-  assert.equal((await login('local-test-password')).status, 204)
+  const signedIn = await login('local-test-password')
+  assert.equal(signedIn.status, 204)
+  const cookie = signedIn.headers.get('set-cookie')?.split(';')[0]
+  assert.ok(cookie)
+  const session = await fetch(`${address}/api/session`)
+  assert.equal((await session.json() as { recovery: boolean }).recovery, true)
+  const setup = await fetch(`${address}/api/admin/recovery/new`, {
+    method: 'POST', headers: { cookie, origin: address },
+  })
+  assert.equal(setup.status, 200)
+  assert.ok(existsSync(join(directory, 'test.db')))
 })

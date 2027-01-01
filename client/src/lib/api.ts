@@ -28,7 +28,7 @@ export type CabinetDetail = Cabinet & { doors: Door[]; items: Item[] }
 export type CabinetInput = { name: string; notes: string | null }
 export type ItemInput = CabinetInput & { quantity: number; cabinetId: string; doorId?: string | null }
 
-export type AppSession = { homeName: string; userName: string | null; admin: boolean }
+export type AppSession = { homeName: string; userName: string | null; admin: boolean; recovery?: boolean; recoveryError?: string | null; completed?: boolean }
 export type AccessStatus = 'pending' | 'approved' | 'rejected'
 export type AccessUser = { id: string; name: string; status: AccessStatus; createdAt: string }
 export type GoogleConnection = { configured: boolean; connected: boolean; clientId: string; account: string | null }

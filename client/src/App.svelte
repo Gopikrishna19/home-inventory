@@ -8,6 +8,7 @@
   import Scanner from './lib/Scanner.svelte'
   import Admin from './lib/Admin.svelte'
   import SignIn from './lib/SignIn.svelte'
+  import Recovery from './lib/Recovery.svelte'
   import { errorMessage, request, signedOutEvent, type AppSession } from './lib/api'
   import { findLocation, focusList, type Location } from './lib/location'
 
@@ -83,6 +84,8 @@
   {/if}
   {#if !session}
     {#if !error}<p class="muted">Loading...</p>{/if}
+  {:else if session.recovery}
+    <Recovery {session} onChange={loadSession} />
   {:else if route.split('?')[0] === '/admin'}
     <Admin {session} onChange={loadSession} />
   {:else if !session.userName}

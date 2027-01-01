@@ -8,6 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
 COPY package.json package-lock.json ./
 COPY client/package.json client/
 COPY server/package.json server/prisma.config.ts server/
+COPY server/src/database.ts server/src/
 COPY server/prisma server/prisma
 RUN npm ci
 COPY . .
@@ -23,4 +24,4 @@ RUN mkdir /data && chown node:node /data
 USER node
 WORKDIR /app/server
 EXPOSE 3000
-CMD ["sh", "-c", "npm run db:migrate && exec node dist/src/index.js"]
+CMD ["node", "dist/src/index.js"]
