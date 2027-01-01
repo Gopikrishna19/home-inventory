@@ -122,7 +122,7 @@
       {#each cabinets as cabinet (cabinet.id)}
         <a class="cabinet-card" href="#/cabinets/{cabinet.id}">
           <strong>{cabinet.name}</strong>
-          <span>{cabinet._count?.items ?? 0} {cabinet._count?.items === 1 ? 'item' : 'items'}</span>
+          <span>{#if cabinet._count?.doors}{cabinet._count.doors} {cabinet._count.doors === 1 ? 'door' : 'doors'} · {/if}{cabinet._count?.items ?? 0} {cabinet._count?.items === 1 ? 'item' : 'items'}</span>
         </a>
       {/each}
     </div>

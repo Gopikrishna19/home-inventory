@@ -157,7 +157,7 @@ export function createApp(databaseUrl: string, adminPassword: string, googleFetc
   })
 
   app.get('/api/cabinets', async () => prisma.cabinet.findMany({
-    orderBy: { name: 'asc' }, include: { _count: { select: { items: true } } },
+    orderBy: { name: 'asc' }, include: { _count: { select: { doors: true, items: true } } },
   }))
   app.get<{ Params: IdParams }>('/api/cabinets/:id', async (request, reply) => {
     const cabinet = await prisma.cabinet.findUnique({

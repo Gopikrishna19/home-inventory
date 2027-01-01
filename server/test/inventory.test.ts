@@ -171,6 +171,9 @@ test('cabinet and item operations preserve inventory and validate input', async 
     assert.equal((await app.inject({
       method: 'POST', url: `/api/cabinets/${cabinet.id}/doors`, payload: { label: 'Left door' },
     })).statusCode, 409)
+    const listed = (await app.inject({ method: 'GET', url: '/api/cabinets' }))
+      .json<{ id: string; _count: { doors: number } }[]>()
+    assert.equal(listed.find((entry) => entry.id === cabinet.id)?._count.doors, 1)
 
     const otherCabinetResponse = await app.inject({ method: 'POST', url: '/api/cabinets', payload: { name: 'Garage' } })
     const otherCabinet = otherCabinetResponse.json<{ id: string }>()

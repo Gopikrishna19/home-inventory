@@ -3,7 +3,7 @@ export type Cabinet = {
   name: string
   notes: string | null
   defaultListName: string
-  _count?: { items: number }
+  _count?: { doors: number; items: number }
 }
 
 export type Door = {
