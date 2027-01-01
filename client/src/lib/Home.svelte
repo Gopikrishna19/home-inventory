@@ -84,7 +84,7 @@
 {#if adding}
   <form class="inline-form add-cabinet" onsubmit={addCabinet}>
     <label class="sr-only" for="new-cabinet">Cabinet name</label>
-    <input id="new-cabinet" bind:value={newName} placeholder="Cabinet name" maxlength="200" required />
+    <input id="new-cabinet" {@attach (input: HTMLInputElement) => input.focus()} bind:value={newName} placeholder="Cabinet name" maxlength="200" required />
     <button type="submit" disabled={saving}>{saving ? 'Adding...' : 'Add'}</button>
     <button class="secondary" type="button" onclick={() => { adding = false }}>Cancel</button>
   </form>

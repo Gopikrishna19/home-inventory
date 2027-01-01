@@ -243,7 +243,7 @@
   {#if addingDoor}
     <form class="inline-form add-cabinet" onsubmit={addDoor}>
       <label class="sr-only" for="new-door">Door name</label>
-      <input id="new-door" bind:value={doorName} placeholder="Door name" maxlength="200" required />
+      <input id="new-door" {@attach (input: HTMLInputElement) => input.focus()} bind:value={doorName} placeholder="Door name" maxlength="200" required />
       <button type="submit" disabled={saving}>{saving ? 'Adding...' : 'Add'}</button>
       <button class="secondary" type="button" onclick={() => { addingDoor = false }}>Cancel</button>
     </form>
