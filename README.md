@@ -1,3 +1,10 @@
+> [!NOTE]
+> **This app was written by AI and is maintained by AI.** A human reviewed it only by using its interface; the code itself has not been human-reviewed.
+
+---
+<br/>
+<br/>
+
 <p align="center">
   <img src="client/public/logo.svg" alt="" width="96" height="96">
 </p>
