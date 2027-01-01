@@ -2,7 +2,7 @@ import { createHttpServer } from './http.ts'
 import { registerGoogle } from './google.ts'
 import { DriveError } from './drive.ts'
 import { createSessions, registerAdminLogin } from './sessions.ts'
-import { createDatabase, recoveryMessage, restoreDatabase, RestoreError } from './restore.ts'
+import { createDatabase, recoveryMessage, restoreDatabase, RestoreError, restoreUpload } from './restore.ts'
 
 export function createRecoveryApp(databaseUrl: string, adminPassword: string, initialError: string | null, googleFetch: typeof fetch = fetch) {
   const app = createHttpServer()
@@ -58,6 +58,16 @@ export function createRecoveryApp(databaseUrl: string, adminPassword: string, in
   app.post('/api/admin/recovery/restore', async (request) => {
     verifyOrigin(request.headers.origin, request.host)
     return perform(() => restoreDatabase(databaseUrl, googleFetch))
+  })
+  // There is no saved upload limit without a database, so allow the largest configurable one.
+  app.addContentTypeParser('application/vnd.sqlite3', { parseAs: 'buffer', bodyLimit: 1024 * 1024 * 1024 }, (_request, body, done) => {
+    done(null, body)
+  })
+  app.post('/api/admin/recovery/upload', async (request) => {
+    verifyOrigin(request.headers.origin, request.host)
+    const contents = request.body
+    if (!Buffer.isBuffer(contents)) throw new RestoreError(415, 'Choose a database file to upload.')
+    return perform(() => restoreUpload(databaseUrl, contents))
   })
   app.post('/api/admin/recovery/new', async (request) => {
     verifyOrigin(request.headers.origin, request.host)

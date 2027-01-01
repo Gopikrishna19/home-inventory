@@ -122,6 +122,33 @@ test('full recovery reconnects Google and restores a validated database without 
   assert.equal(readFileSync(racePath, 'utf8'), 'concurrent database')
 })
 
+test('recovery restores an uploaded database and rejects invalid ones', async (context) => {
+  const directory = mkdtempSync(join(tmpdir(), 'home-inventory-upload-recovery-test-'))
+  context.after(() => rmSync(directory, { recursive: true, force: true }))
+  const sourcePath = join(directory, 'source.db')
+  await createDatabase(`file:${sourcePath}`)
+  const source = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${sourcePath}` }) })
+  await source.cabinet.create({ data: { name: 'Uploaded cabinet' } })
+  await source.$disconnect()
+  const targetPath = join(directory, 'home-inventory.db')
+  const app = createRecoveryApp(`file:${targetPath}`, adminPassword, null)
+  context.after(async () => app.close())
+  const upload = (requestHeaders: Record<string, string>, payload: Buffer) => app.inject({
+    method: 'POST', url: '/api/admin/recovery/upload',
+    headers: { ...requestHeaders, 'content-type': 'application/vnd.sqlite3' }, payload,
+  })
+
+  assert.equal((await upload(headers, readFileSync(sourcePath))).statusCode, 401)
+  const adminHeaders = { ...headers, cookie: await signInAdmin(app) }
+  assert.equal((await upload(adminHeaders, Buffer.from('not a database'))).statusCode, 422)
+  assert.equal(existsSync(targetPath), false)
+  const restored = await upload(adminHeaders, readFileSync(sourcePath))
+  assert.equal(restored.statusCode, 200, restored.body)
+  const recovered = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${targetPath}` }) })
+  assert.equal((await recovered.cabinet.findFirstOrThrow()).name, 'Uploaded cabinet')
+  await recovered.$disconnect()
+})
+
 test('migrations do not create a missing database outside the explicit setup path', async (context) => {
   const directory = mkdtempSync(join(tmpdir(), 'home-inventory-migrate-test-'))
   context.after(() => rmSync(directory, { recursive: true, force: true }))

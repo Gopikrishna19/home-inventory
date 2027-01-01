@@ -244,19 +244,26 @@ export async function restoreExistingDrive(databaseUrl: string, prisma: PrismaCl
   await restoreExistingDatabase(databaseUrl, prisma, (candidate) => prepareDriveRestore(databaseUrl, candidate, googleFetch, expected))
 }
 
+async function prepareUpload(candidate: string, contents: Buffer) {
+  await prepareSnapshot(candidate, contents)
+  // Forget the uploaded file's Drive history so an existing remote backup is treated as a conflict.
+  const restored = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${candidate}` }) })
+  try {
+    await restored.backupState.update({
+      where: { id: 1 },
+      data: { uploadedRevision: 0, clientId: null, account: null, driveFileId: null, driveModifiedAt: null, lastSuccessAt: null, lastError: null },
+    })
+  } finally {
+    await restored.$disconnect()
+  }
+}
+
 export async function restoreExistingUpload(databaseUrl: string, prisma: PrismaClient, contents: Buffer) {
-  await restoreExistingDatabase(databaseUrl, prisma, async (candidate) => {
-    await prepareSnapshot(candidate, contents)
-    const restored = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${candidate}` }) })
-    try {
-      await restored.backupState.update({
-        where: { id: 1 },
-        data: { uploadedRevision: 0, clientId: null, account: null, driveFileId: null, driveModifiedAt: null, lastSuccessAt: null, lastError: null },
-      })
-    } finally {
-      await restored.$disconnect()
-    }
-  })
+  await restoreExistingDatabase(databaseUrl, prisma, (candidate) => prepareUpload(candidate, contents))
+}
+
+export async function restoreUpload(databaseUrl: string, contents: Buffer) {
+  await install(databaseUrl, (candidate) => prepareUpload(candidate, contents))
 }
 
 export async function createDatabase(databaseUrl: string) {
