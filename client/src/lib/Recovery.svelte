@@ -79,12 +79,12 @@
 </script>
 
 <div class="page-title">
-  <h1>Inventory recovery</h1>
+  <h1>Welcome</h1>
   {#if session.admin}<button class="secondary" type="button" disabled={busy} onclick={() => run(signOut)}>Sign out</button>{/if}
 </div>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if !session.admin}
-  <p>No local database was found. Sign in to restore a backup or create a new inventory.</p>
+  <p>Sign in to start a new inventory or restore a previous one.</p>
   <form class="panel form-panel stack" onsubmit={(event) => { event.preventDefault(); run(signIn) }}>
     <label for="recovery-password">Master password</label>
     <input id="recovery-password" type="password" bind:value={password} autocomplete="current-password" required />
@@ -97,7 +97,13 @@
   {#if message}<p role="status">{message}</p>{/if}
   <div class="backup-sections">
     <section class="panel">
-      <h2>Restore from Google Drive</h2>
+      <h2>Start fresh</h2>
+      <p>New here? Create an empty inventory.</p>
+      <button type="button" disabled={busy} onclick={() => run(startNew)}>Start a new inventory</button>
+    </section>
+    <h2>Restore from a backup</h2>
+    <section class="panel">
+      <h3>Google Drive</h3>
       <p>Connect the same Google account and client used for the backup. No backup will be uploaded during recovery.</p>
       {#if google}
         {#if google.connected}<p>Connected as {google.account}.</p>{/if}
@@ -115,18 +121,13 @@
       {/if}
     </section>
     <section class="panel">
-      <h2>Restore from a file</h2>
+      <h3>From a file</h3>
       <p>Upload a database you downloaded from this app.</p>
       <form class="stack" onsubmit={(event) => { event.preventDefault(); run(restoreFile) }}>
         <label for="recovery-file">Database to restore</label>
         <input id="recovery-file" type="file" accept=".db,application/vnd.sqlite3" onchange={(event) => { uploadFile = event.currentTarget.files?.[0] ?? null }} />
         <div class="button-row"><button type="submit" disabled={busy || !uploadFile}>Upload database</button></div>
       </form>
-    </section>
-    <section class="panel">
-      <h2>New inventory</h2>
-      <p>Only choose this if you do not need to restore an existing inventory.</p>
-      <button class="secondary" type="button" disabled={busy} onclick={() => run(startNew)}>Start a new inventory</button>
     </section>
   </div>
 {/if}

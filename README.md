@@ -70,7 +70,7 @@ With Node.js, the app runs in the foreground, so leave it running.
 
 ### First-time setup
 
-1. On the server, open [http://localhost:3000](http://localhost:3000). It shows **Inventory recovery** because there is no database yet. Sign in with your master password and choose **Start a new inventory**. If you have a backup, [restore it](#back-up-and-restore-by-file) instead.
+1. On the server, open [http://localhost:3000](http://localhost:3000). It shows a **Welcome** screen because there is no database yet. Sign in with your master password and choose **Start a new inventory**. If you have a backup, [restore it](#back-up-and-restore-by-file) instead.
 2. Restart the app. With Node.js, press Ctrl+C and run `./upgrade.sh` again. With Docker, run `docker compose restart inventory`.
 3. Open the app again. Choose **Request access**, enter a name, and create a passkey. Open **Admin**, sign in with the master password, and approve that request under **Users**. Return to the inventory and sign in with the passkey.
 
@@ -149,7 +149,7 @@ This option uses DuckDNS and Caddy to provide HTTPS on your home network. It req
 
 In **Admin → Backup**, under **Manual backup**, you can download a copy of the database or upload a previously downloaded copy. Uploading replaces the server inventory after validation and confirmation; the server keeps a rollback copy. The upload limit defaults to 128 MiB and can be changed in **Backup settings**. Larger uploads require more server memory.
 
-If the server's database is missing, the recovery screen can restore a downloaded database or a [Google Drive backup](#set-up-google-drive-backups-optional). After recovery, restart the app.
+If the server's database is missing, the **Welcome** screen can restore a downloaded database or a [Google Drive backup](#set-up-google-drive-backups-optional). After recovery, restart the app.
 
 > [!IMPORTANT]
 > Keep database copies and the server's `google-credentials.json` private.
@@ -201,7 +201,7 @@ The app creates a `home-inventory.db` file in My Drive and updates that file. Ke
 
 If the Drive backup has changed or its history is unknown, uploads pause. In **Admin → Backup**, choose **Back up now** to replace the Drive copy with the server inventory, or **Restore from Drive** to replace the server inventory with the Drive copy. Read the confirmation before proceeding. If Drive cannot be checked, reconnect or retry the check first.
 
-To recover on a server with no database, use the same Google client and account on the recovery screen, then restart the app.
+To recover on a server with no database, use the same Google client and account on the **Welcome** screen, then restart the app.
 
 ## License
 
