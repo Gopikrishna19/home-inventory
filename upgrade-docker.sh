@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-git pull --ff-only
+[ ! -e .git ] || git pull --ff-only
 docker compose build
 docker compose down
 docker compose up -d
