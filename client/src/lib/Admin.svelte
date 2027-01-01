@@ -50,8 +50,30 @@
     backup = await request<BackupStatus>('/admin/backup', { method: 'PUT', body: JSON.stringify({ enabled }) })
   }
 
+  async function checkBackup() {
+    backup = await request<BackupStatus>('/admin/backup/check', { method: 'POST' })
+  }
+
   async function backupNow() {
-    backup = await request<BackupStatus>('/admin/backup/now', { method: 'POST' })
+    if (!backup) return
+    const conflict = backup.syncState === 'conflict'
+    if (conflict && !window.confirm('Replace the Drive backup with this local inventory? The Drive backup may contain newer changes.')) return
+    const override = conflict ? { fileId: backup.remoteFile?.id ?? null, modifiedTime: backup.remoteFile?.modifiedTime ?? null } : undefined
+    try {
+      backup = await request<BackupStatus>('/admin/backup/now', { method: 'POST', body: JSON.stringify({ override }) })
+    } finally {
+      backup = await request<BackupStatus>('/admin/backup')
+    }
+  }
+
+  async function restoreBackup() {
+    const file = backup?.remoteFile
+    if (!file) return
+    if (!window.confirm('Replace this local inventory with the Drive backup? A copy of the current database will be kept on this device.')) return
+    await request('/admin/backup/restore', { method: 'POST', body: JSON.stringify(file) })
+    await onChange()
+    await loadAdmin()
+    googleMessage = 'Inventory restored from Google Drive.'
   }
 
   async function saveGoogle() {
@@ -144,13 +166,17 @@
       <h3>Backups</h3>
       <p class="muted">Changes are grouped for up to five minutes before uploading. Failed uploads are retried.</p>
       {#if backup}
-        <p>Automatic backups: {backup.enabled ? 'On' : 'Off'}</p>
+        <p>Automatic backups: {!backup.enabled ? 'Off' : backup.syncState === 'conflict' || backup.syncState === 'unavailable' ? 'Paused' : 'On'}</p>
         {#if backup.inProgress}<p role="status">Backup in progress...</p>
         {:else if backup.pending}<p role="status">Changes waiting for backup.</p>{/if}
+        {#if backup.syncState === 'checking'}<p role="status">Checking Drive backup...</p>{/if}
+        {#if backup.syncError}<p class="error" role="alert">{backup.syncError}</p>{/if}
         {#if backup.lastSuccessAt}<p class="muted">Last backup: {new Date(backup.lastSuccessAt).toLocaleString()}</p>{/if}
         {#if backup.lastError}<p class="error" role="alert">{backup.lastError}</p>{/if}
         <div class="button-row">
-          <button type="button" disabled={busy || !backup.connected} onclick={() => run(backupNow)}>Back up now</button>
+          <button type="button" disabled={busy || !backup.connected || backup.syncState === 'checking' || backup.syncState === 'unavailable'} onclick={() => run(backupNow)}>Back up now</button>
+          <button class="secondary" type="button" disabled={busy || !backup.remoteFile || backup.syncState === 'checking'} onclick={() => run(restoreBackup)}>Restore from Drive</button>
+          {#if backup.syncState === 'unavailable'}<button class="secondary" type="button" disabled={busy} onclick={() => run(checkBackup)}>Retry Drive check</button>{/if}
           <button class="secondary" type="button" disabled={busy} onclick={() => run(() => setAutomaticBackup(!backup?.enabled))}>{backup.enabled ? 'Pause automatic backups' : 'Enable automatic backups'}</button>
         </div>
       {/if}

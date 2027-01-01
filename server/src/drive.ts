@@ -8,6 +8,8 @@ export class DriveError extends Error {
   }
 }
 
+export type DriveFile = { id: string; modifiedTime: string }
+
 export async function findDriveBackup(credentials: GoogleCredentials | null, googleFetch: typeof fetch) {
   if (!credentials?.refreshToken || !credentials.account) throw new DriveError(409, 'Connect Google Drive first.')
   const tokenResponse = await googleFetch('https://oauth2.googleapis.com/token', {
@@ -44,7 +46,9 @@ export async function findDriveBackup(credentials: GoogleCredentials | null, goo
   }
   const file = matches.files[0]
   if (file) {
-    if (typeof file.id !== 'string') throw new DriveError(502, 'Google returned an invalid backup file list.')
+    if (typeof file.id !== 'string' || typeof file.modifiedTime !== 'string' || Number.isNaN(Date.parse(file.modifiedTime))) {
+      throw new DriveError(502, 'Google returned invalid backup metadata.')
+    }
     return { accessToken: token.access_token, file: { id: file.id, modifiedTime: file.modifiedTime } }
   }
   return { accessToken: token.access_token, file: undefined }

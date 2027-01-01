@@ -26,6 +26,7 @@ test('backups are consistent, survive changes in flight, and update a moved Driv
   let uploadedFileId: string | null = null
   let uploadedContent = Buffer.alloc(0)
   let uploads = 0
+  let modifiedTime = '2025-01-01T00:00:00.000Z'
   let failureStatus = 0
   let startedUpload: (() => void) | undefined
   let resumeUpload: Promise<void> | undefined
@@ -36,10 +37,11 @@ test('backups are consistent, survive changes in flight, and update a moved Driv
       assert.equal(url.searchParams.get('spaces'), 'drive')
       assert.match(url.searchParams.get('q') ?? '', /appProperties/)
       assert.doesNotMatch(url.searchParams.get('q') ?? '', /parents|name\s*=/)
-      return Response.json({ files: uploadedFileId ? [{ id: uploadedFileId }] : [] })
+      return Response.json({ files: uploadedFileId ? [{ id: uploadedFileId, modifiedTime }] : [] })
     }
     if (failureStatus) return new Response('unavailable', { status: failureStatus, headers: { 'retry-after': '1' } })
     uploads += 1
+    modifiedTime = new Date(Date.UTC(2025, 0, 1, 0, 0, uploads)).toISOString()
     assert.ok(Buffer.isBuffer(init?.body))
     const body = init.body
     if (init.method === 'POST') {
@@ -60,7 +62,7 @@ test('backups are consistent, survive changes in flight, and update a moved Driv
     }
     startedUpload?.()
     if (resumeUpload) await resumeUpload
-    return Response.json({ id: uploadedFileId })
+    return Response.json({ id: uploadedFileId, modifiedTime })
   }
   const app = createApp(databaseUrl, adminPassword, googleFetch)
   const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: databaseUrl }) })
@@ -171,7 +173,7 @@ test('a new inventory does not overwrite an existing unassociated Drive backup',
   const googleFetch: typeof fetch = async (input) => {
     const url = new URL(String(input))
     if (url.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 'access-token' })
-    if (url.pathname === '/drive/v3/files') return Response.json({ files: [{ id: 'existing' }] })
+    if (url.pathname === '/drive/v3/files') return Response.json({ files: [{ id: 'existing', modifiedTime: '2025-01-01T00:00:00Z' }] })
     uploaded = true
     return Response.json({})
   }
@@ -183,7 +185,7 @@ test('a new inventory does not overwrite an existing unassociated Drive backup',
   const cookie = await signInAdmin(app)
   const result = await app.inject({ method: 'POST', url: '/api/admin/backup/now', headers: { ...headers, cookie } })
   assert.equal(result.statusCode, 409)
-  assert.match(result.json<{ message: string }>().message, /unassociated inventory/)
+  assert.match(result.json<{ message: string }>().message, /history is unknown/)
   assert.equal(uploaded, false)
 })
 
@@ -199,14 +201,16 @@ test('automatic backup coalesces changes, retries failures, and resumes after re
   }), { mode: 0o600 })
   let attempts = 0
   let uploadedFileId: string | null = null
+  let modifiedTime = '2025-01-01T00:00:00.000Z'
   const googleFetch: typeof fetch = async (input) => {
     const url = new URL(String(input))
     if (url.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 'access-token' })
-    if (url.pathname === '/drive/v3/files') return Response.json({ files: uploadedFileId ? [{ id: uploadedFileId }] : [] })
+    if (url.pathname === '/drive/v3/files') return Response.json({ files: uploadedFileId ? [{ id: uploadedFileId, modifiedTime }] : [] })
     attempts += 1
     if (attempts === 1) return new Response('unavailable', { status: 503 })
     uploadedFileId = 'drive-file-id'
-    return Response.json({ id: uploadedFileId })
+    modifiedTime = new Date(Date.UTC(2025, 0, 1, 0, 0, attempts)).toISOString()
+    return Response.json({ id: uploadedFileId, modifiedTime })
   }
   const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: databaseUrl }) })
   const app = createApp(databaseUrl, adminPassword, googleFetch)

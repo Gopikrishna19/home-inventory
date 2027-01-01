@@ -8,6 +8,7 @@ import type { PrismaClient } from '../generated/prisma/client.ts'
 import { registerGoogle } from './google.ts'
 import type { createBackup } from './backup.ts'
 import { createSessions, registerAdminLogin } from './sessions.ts'
+import type { DriveFile } from './drive.ts'
 
 type SignedInUser = { id: string; name: string }
 type Challenge = { name?: string; expiresAt: number }
@@ -52,7 +53,7 @@ function siteOf(request: FastifyRequest) {
 
 export function registerAuth(
   app: FastifyInstance, prisma: PrismaClient, adminPassword: string, databaseUrl: string,
-  googleFetch: typeof fetch, backup: ReturnType<typeof createBackup>,
+  googleFetch: typeof fetch, backup: ReturnType<typeof createBackup>, restore: (expected: DriveFile) => Promise<void>,
 ) {
   // Kept in memory, so a restart signs everyone out and sessions never reach a database backup.
   const sessions = createSessions()
@@ -114,6 +115,10 @@ export function registerAuth(
     reply.header('cache-control', 'no-store')
     return backup.status()
   })
+  app.post('/api/admin/backup/check', async () => {
+    await backup.recheck()
+    return backup.status()
+  })
   app.put<{ Body: { enabled: boolean } }>('/api/admin/backup', {
     schema: bodySchema({ enabled: { type: 'boolean' } }),
   }, async (request) => {
@@ -121,7 +126,31 @@ export function registerAuth(
     backup.schedule()
     return backup.status()
   })
-  app.post('/api/admin/backup/now', async () => backup.manualBackup())
+  app.post<{ Body?: { override?: { fileId: string | null; modifiedTime: string | null } } }>('/api/admin/backup/now', async (request) => {
+    const body: unknown = request.body
+    if (body === undefined) return backup.manualBackup()
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => key !== 'override')) {
+      throw httpError(400, 'Invalid backup request.')
+    }
+    if (!('override' in body)) return backup.manualBackup()
+    const override: unknown = body.override
+    if (!override || typeof override !== 'object' || Array.isArray(override)
+      || !('fileId' in override) || !('modifiedTime' in override)
+      || Object.keys(override).some((key) => key !== 'fileId' && key !== 'modifiedTime')
+      || (override.fileId !== null && typeof override.fileId !== 'string')
+      || (override.modifiedTime !== null && typeof override.modifiedTime !== 'string')) {
+      throw httpError(400, 'Invalid backup confirmation.')
+    }
+    return backup.manualBackup({ fileId: override.fileId, modifiedTime: override.modifiedTime })
+  })
+
+  app.post<{ Body: DriveFile }>('/api/admin/backup/restore', {
+    schema: bodySchema({ id: { type: 'string', minLength: 1 }, modifiedTime: { type: 'string', minLength: 1 } }),
+  }, async (request, reply) => {
+    siteOf(request)
+    await restore(request.body)
+    return reply.code(204).send()
+  })
 
   app.get('/api/session', async (request) => ({
     homeName: await homeName(),

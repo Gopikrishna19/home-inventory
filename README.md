@@ -24,13 +24,17 @@ The credentials and refresh token live in `google-credentials.json` beside the d
 
 Automatic backups are enabled by default and group changes for up to five minutes before uploading when Drive is connected. Uploads run in the background, retry after failures, and use a consistent SQLite snapshot. Admin can pause automatic backups, run one immediately, and see the last success or an error. The app creates one `home-inventory.db` file in My Drive and updates that same file; it can be moved to another folder within the same My Drive. An existing backup keeps its original name. Google may remove older versions after 30 days or 100 newer revisions. Changes are not protected in Drive until an upload succeeds.
 
-Use only **one inventory per Google account and OAuth client**. Two installations using the same account and client can overwrite the same Drive backup, even if they use different folders.
+On startup and before uploading, the app checks whether the Drive file changed since this database last synced. If it changed, the sync history is unknown, or Drive cannot be checked, automatic uploads are paused. Admin can choose **Back up now** to replace the Drive backup or **Restore from Drive** to replace the local inventory, with confirmation. Existing installations have no recorded Drive timestamp until the first backup or restore after upgrading, so they require an explicit choice.
+
+Use only **one inventory per Google account and OAuth client**. The check is not an atomic lock on Drive: simultaneous uploads from two installations can still overwrite each other, even if the backup file is moved to another folder.
 
 ### Recovery
 
 If the database is missing but the Google connection remains, the app attempts to restore its Drive backup before applying migrations. If it cannot restore, it opens a recovery screen instead of creating an empty database. Sign in with the master password, resolve the error, and retry. The app refuses to overwrite a database or proceed when SQLite sidecar files are present without it.
 
 If the entire volume was lost, sign in on the recovery screen, enter the same Google OAuth client ID and secret, and connect the same Google account. Select **Restore backup**, then restart the app (for Docker, run `docker compose restart inventory`). Recovery validates and migrates a temporary copy before installing it; it does not upload a backup.
+
+When restoring over an existing inventory from Admin, the app temporarily blocks requests while it validates the backup and swaps the database. It keeps a private `.home-inventory.db-before-restore-*.db` copy beside the database for rollback. Protect that copy and remove it manually when it is no longer needed.
 
 For a genuinely new installation, select **Start a new inventory** on the recovery screen and confirm, then restart. If a previously unassociated Drive backup is later found, backups fail rather than overwrite it. A failed initial upload may also require recovery if Drive received the file but the app could not record the successful upload.
 

@@ -39,6 +39,9 @@ export type BackupStatus = {
   inProgress: boolean
   lastSuccessAt: string | null
   lastError: string | null
+  syncState: 'checking' | 'disconnected' | 'ready' | 'conflict' | 'unavailable'
+  syncError: string | null
+  remoteFile: { id: string; modifiedTime: string } | null
 }
 
 export const signedOutEvent = 'signed-out'

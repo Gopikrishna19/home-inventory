@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process'
 import { lstatSync } from 'node:fs'
-import { link, mkdtemp, open, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, link, lstat, mkdtemp, open, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
+import { randomUUID } from 'node:crypto'
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 import { PrismaClient } from '../generated/prisma/client.ts'
 import { databasePath } from './database.ts'
-import { DriveError, findDriveBackup } from './drive.ts'
+import { DriveError, findDriveBackup, type DriveFile } from './drive.ts'
 import { readGoogleCredentials } from './google.ts'
 
 const execute = promisify(execFile)
@@ -93,11 +94,14 @@ async function install(databaseUrl: string, prepare: (candidate: string) => Prom
   }
 }
 
-export async function restoreDatabase(databaseUrl: string, googleFetch: typeof fetch = fetch) {
+async function prepareDriveRestore(databaseUrl: string, candidate: string, googleFetch: typeof fetch, expected?: DriveFile) {
   const credentials = await readGoogleCredentials(databaseUrl)
   if (!credentials?.refreshToken || !credentials.account) throw new RestoreError(409, 'Connect Google Drive first.')
   const { accessToken, file } = await findDriveBackup(credentials, googleFetch)
   if (!file) throw new RestoreError(404, 'No inventory backup was found in this Google Drive account.')
+  if (expected && (expected.id !== file.id || expected.modifiedTime !== file.modifiedTime)) {
+    throw new RestoreError(409, 'The Drive backup changed. Review it before restoring.')
+  }
   const response = await googleFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`, {
     headers: { authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(120_000),
   })
@@ -106,30 +110,97 @@ export async function restoreDatabase(databaseUrl: string, googleFetch: typeof f
   if (!contents.subarray(0, 16).equals(Buffer.from('SQLite format 3\0'))) {
     throw new RestoreError(422, 'The Drive backup is not a SQLite database. It was not installed.')
   }
-  await install(databaseUrl, async (candidate) => {
-    await writeFile(candidate, contents, { flag: 'wx', mode: 0o600 })
-    await validate(candidate)
-    await migrateDatabase(candidate)
-    const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${candidate}` }) })
-    try {
-      const state = await prisma.backupState.findUniqueOrThrow({ where: { id: 1 } })
-      await prisma.backupState.update({
-        where: { id: 1 },
-        data: {
-          uploadedRevision: state.revision, clientId: credentials.clientId, account: credentials.account,
-          lastSuccessAt: file.modifiedTime && !Number.isNaN(Date.parse(file.modifiedTime)) ? new Date(file.modifiedTime) : null,
-          lastError: null,
-        },
-      })
-    } finally {
-      await prisma.$disconnect()
+  await writeFile(candidate, contents, { flag: 'wx', mode: 0o600 })
+  await validate(candidate)
+  await migrateDatabase(candidate)
+  const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${candidate}` }) })
+  try {
+    const state = await prisma.backupState.findUniqueOrThrow({ where: { id: 1 } })
+    await prisma.backupState.update({
+      where: { id: 1 },
+      data: {
+        uploadedRevision: state.revision, clientId: credentials.clientId, account: credentials.account,
+        driveFileId: file.id, driveModifiedAt: file.modifiedTime,
+        lastSuccessAt: new Date(file.modifiedTime), lastError: null,
+      },
+    })
+  } finally {
+    await prisma.$disconnect()
+  }
+  await validate(candidate)
+  const current = await readGoogleCredentials(databaseUrl)
+  if (current?.clientId !== credentials.clientId || current.refreshToken !== credentials.refreshToken || current.account !== credentials.account) {
+    throw new RestoreError(409, 'Google Drive connection changed during recovery. Try again.')
+  }
+  const latest = await findDriveBackup(current, googleFetch)
+  if (latest.file?.id !== file.id || latest.file.modifiedTime !== file.modifiedTime) {
+    throw new RestoreError(409, 'The Drive backup changed during recovery. Try again.')
+  }
+}
+
+export async function restoreDatabase(databaseUrl: string, googleFetch: typeof fetch = fetch) {
+  await install(databaseUrl, (candidate) => prepareDriveRestore(databaseUrl, candidate, googleFetch))
+}
+
+export class RestoreRollbackError extends Error {}
+
+export async function restoreExistingDatabase(
+  databaseUrl: string, prisma: PrismaClient, googleFetch: typeof fetch, expected: DriveFile,
+) {
+  const destination = databasePath(databaseUrl)
+  const original = await lstat(destination, { bigint: true })
+  if (!original.isFile()) throw new RestoreError(409, 'The existing database is not a regular file. It was not replaced.')
+  const directory = await mkdtemp(join(dirname(destination), `.${basename(destination)}-restore-`))
+  const candidate = join(directory, 'candidate.db')
+  const previous = join(dirname(destination), `.${basename(destination)}-before-restore-${randomUUID()}.db`)
+  let replaced = false
+  try {
+    await prepareDriveRestore(databaseUrl, candidate, googleFetch, expected)
+    if (hasSidecars(candidate)) throw new RestoreError(409, 'The prepared database has SQLite sidecars. It was not installed.')
+    const beforeSnapshot = await lstat(destination, { bigint: true })
+    if (beforeSnapshot.dev !== original.dev || beforeSnapshot.ino !== original.ino) {
+      throw new RestoreError(409, 'The local database changed during recovery. It was not replaced.')
     }
-    await validate(candidate)
-    const current = await readGoogleCredentials(databaseUrl)
-    if (current?.clientId !== credentials.clientId || current.refreshToken !== credentials.refreshToken || current.account !== credentials.account) {
-      throw new RestoreError(409, 'Google Drive connection changed during recovery. Try again.')
+    const backupFile = await open(previous, 'wx', 0o600)
+    await backupFile.close()
+    await prisma.$executeRaw`VACUUM INTO ${previous}`
+    await chmod(previous, 0o600)
+    const afterSnapshot = await lstat(destination, { bigint: true })
+    if (afterSnapshot.dev !== beforeSnapshot.dev || afterSnapshot.ino !== beforeSnapshot.ino
+      || afterSnapshot.mtimeNs !== beforeSnapshot.mtimeNs || afterSnapshot.ctimeNs !== beforeSnapshot.ctimeNs
+      || afterSnapshot.size !== beforeSnapshot.size) {
+      throw new RestoreError(409, 'The local database changed during recovery. It was not replaced.')
     }
-  })
+    await prisma.$disconnect()
+    const current = await lstat(destination, { bigint: true })
+    if (current.dev !== afterSnapshot.dev || current.ino !== afterSnapshot.ino
+      || current.mtimeNs !== afterSnapshot.mtimeNs || current.ctimeNs !== afterSnapshot.ctimeNs
+      || current.size !== afterSnapshot.size || hasSidecars(destination)) {
+      throw new RestoreError(409, 'The local database changed or has SQLite sidecars. It was not replaced.')
+    }
+    await rename(candidate, destination)
+    replaced = true
+    await prisma.$connect()
+    await prisma.backupState.findUniqueOrThrow({ where: { id: 1 } })
+  } catch (error) {
+    if (replaced) {
+      try {
+        await prisma.$disconnect()
+        if (hasSidecars(destination)) throw new Error('SQLite sidecars remain.')
+        const rollback = join(directory, 'rollback.db')
+        await copyFile(previous, rollback)
+        await rename(rollback, destination)
+        await prisma.$connect()
+      } catch {
+        throw new RestoreRollbackError('Restore failed and automatic rollback could not finish. Stop the app; the previous database is preserved beside it.')
+      }
+    } else {
+      await prisma.$connect()
+    }
+    throw error
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
 }
 
 export async function createDatabase(databaseUrl: string) {

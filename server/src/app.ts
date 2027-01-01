@@ -5,6 +5,9 @@ import { registerAuth } from './auth.ts'
 import { BackupError, createBackup } from './backup.ts'
 import { createHttpServer } from './http.ts'
 import { databasePath } from './database.ts'
+import { restoreExistingDatabase, RestoreError, RestoreRollbackError } from './restore.ts'
+import type { FastifyRequest } from 'fastify'
+import { DriveError, type DriveFile } from './drive.ts'
 
 type CabinetBody = { name: string; notes?: string | null }
 type ItemBody = { name: string; notes?: string | null; quantity: number; cabinetId: string; doorId?: string | null }
@@ -67,31 +70,88 @@ export function createApp(databaseUrl: string, adminPassword: string, googleFetc
   const app = createHttpServer()
   const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${databasePath(databaseUrl)}` }) })
   const backup = createBackup(prisma, databaseUrl, googleFetch, app.log)
+  let maintenance = false
+  let activeRequests = 0
+  let drained: (() => void) | undefined
+  const trackedRequests = new WeakSet<FastifyRequest>()
 
-  app.addHook('onReady', async () => { backup.schedule() })
+  function finishRequest(request: FastifyRequest) {
+    if (!trackedRequests.delete(request)) return
+    activeRequests -= 1
+    if (activeRequests === 0) drained?.()
+  }
+
+  app.addHook('onRequest', async (request) => {
+    const route = request.routeOptions.url
+    if (!route?.startsWith('/api/')) return
+    if (maintenance) throw Object.assign(new Error('The inventory is temporarily unavailable while restoring.'), { statusCode: 503 })
+    if (route === '/api/admin/backup/restore') return
+    trackedRequests.add(request)
+    activeRequests += 1
+  })
+  app.addHook('onResponse', async (request) => finishRequest(request))
+
+  async function restore(expected: DriveFile) {
+    if (maintenance) throw Object.assign(new Error('A restore is already in progress.'), { statusCode: 409 })
+    maintenance = true
+    let recoverable = true
+    try {
+      if (activeRequests) {
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            drained = undefined
+            reject(Object.assign(new Error('Active requests did not finish. Try restoring again.'), { statusCode: 503 }))
+          }, 30_000)
+          drained = () => {
+            clearTimeout(timer)
+            drained = undefined
+            resolve()
+          }
+        })
+      }
+      await backup.stop()
+      await restoreExistingDatabase(databaseUrl, prisma, googleFetch, expected)
+    } catch (error) {
+      if (error instanceof RestoreRollbackError) recoverable = false
+      throw error
+    } finally {
+      if (recoverable) {
+        maintenance = false
+        backup.start()
+      }
+    }
+  }
+
+  app.addHook('onReady', async () => { backup.start() })
   app.addHook('onResponse', async (request) => {
     if (request.routeOptions.url?.startsWith('/api/')
       && ((request.method !== 'GET' && request.method !== 'HEAD') || request.routeOptions.url === '/api/google/callback')) backup.schedule()
+    if (request.routeOptions.url === '/api/google/callback'
+      || (request.routeOptions.url === '/api/admin/google' && request.method !== 'GET')) void backup.recheck()
   })
   app.addHook('onClose', async () => {
     await backup.stop()
     await prisma.$disconnect()
   })
   app.setErrorHandler((error, request, reply) => {
-    if (error instanceof BackupError) return reply.code(error.statusCode).send({ message: error.message })
+    if (error instanceof BackupError || error instanceof RestoreError || error instanceof DriveError) {
+      return reply.code(error.statusCode).send({ message: error.message })
+    }
+    if (error instanceof RestoreRollbackError) return reply.code(500).send({ message: error.message })
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2025') return reply.code(404).send({ message: 'Record not found.' })
       if (error.code === 'P2003') return reply.code(409).send({ message: 'This record is still in use.' })
       if (error.code === 'P2002') return reply.code(409).send({ message: 'A door with that name already exists in this cabinet.' })
     }
-    if (error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number' && error.statusCode < 500) {
+    if (error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number'
+      && (error.statusCode < 500 || error.statusCode === 503)) {
       return reply.code(error.statusCode).send({ message: error.message })
     }
     request.log.error(error)
     return reply.code(500).send({ message: 'An unexpected server error occurred.' })
   })
 
-  const currentUser = registerAuth(app, prisma, adminPassword, databaseUrl, googleFetch, backup)
+  const currentUser = registerAuth(app, prisma, adminPassword, databaseUrl, googleFetch, backup, restore)
 
   app.get('/api/cabinets', async () => prisma.cabinet.findMany({
     orderBy: { name: 'asc' }, include: { _count: { select: { items: true } } },

@@ -83,4 +83,6 @@ model BackupState {
   lastError        String?
   clientId         String?
   account          String?
+  driveFileId      String?
+  driveModifiedAt  String?
 }
