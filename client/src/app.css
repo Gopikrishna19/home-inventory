@@ -150,6 +150,32 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 .scan-video video { display: block; width: 100%; border-radius: 0.5rem; }
 .list-card.scanned { animation: scanned 2.5s ease-out; }
 @keyframes scanned { 0%, 60% { box-shadow: 0 0 0 4px #8cc2a3; } 100% { box-shadow: 0 0 0 4px transparent; } }
+@media screen and (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; color: #e3ebe5; background: #121815; }
+  a, nav a[aria-current="page"], .eyebrow { color: #8cc2a3; }
+  .brand { color: #e3ebe5; }
+  nav a, .page-heading > p:last-child, .action-card span, .muted, th, .empty p, .cabinet-card span,
+  .list-row .item-name.out-of-stock, .stock-label, .item-note, .breadcrumbs li + li::before,
+  .row-action, .title-icon { color: #9bada1; }
+  .icon-action, .check-icon { color: #fff; }
+  .list-row .icon-action { color: #9bada1; }
+  .list-row .icon-action:hover, .list-row .icon-action:focus-visible { color: #fff; }
+  .new-item::placeholder { color: #8cc2a3; }
+  .site-header, .panel, .action-card, .empty, .table-wrap, .cabinet-card, .list-card, dialog { background: #1a221d; border-color: #2e3a33; }
+  .cabinet-card:hover { border-color: #557663; }
+  th, td, .cabinet-list li { border-color: #2e3a33; }
+  input, select, textarea { color: #e3ebe5; background: #121815; border-color: #3d4d43; }
+  button, .button { background: #3d735a; border-color: #3d735a; }
+  button.secondary, .button.secondary { background: transparent; color: #a9d4bc; border-color: #3d4d43; }
+  button.danger { background: transparent; color: #f2a7a7; border-color: #6e3a3a; }
+  .icon-action:hover, .check-target:hover .check-icon { background: #263129; }
+  .row-action:hover { color: #e3ebe5; }
+  .list-card-title:hover, .selection-bar { color: #8cc2a3; }
+  .error { background: #2d1b1b; border-color: #6e3a3a; color: #f2b3b3; }
+  .row-error { color: #f2a7a7; }
+  dialog { color: #e3ebe5; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+}
 @media screen { .print-label { display: none; } }
 @page { size: 2in 1in; margin: 0; }
 @media print {
