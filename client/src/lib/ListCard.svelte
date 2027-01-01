@@ -129,7 +129,7 @@
 
 <section id={listElementId(doorId)} class="list-card" role="presentation" onclick={openLocationFromCard}>
   <div class="list-card-heading">
-    <h2><button class="list-card-title" type="button" onclick={openLocation} aria-label="Share link for {title}">{title}</button></h2>
+    <h2><button class="list-card-title" type="button" onclick={openLocation} aria-label="Share link for {title}" title="Label and share {title}">{title}<span class="material-symbols-outlined title-icon" aria-hidden="true">sensors</span></button></h2>
     <div class="list-actions">
       <button class="icon-action" type="button" onclick={rename} aria-label="Rename {title}" title="Rename {title}"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>
       {#if doorId}<button class="icon-action" type="button" onclick={remove} aria-label="Delete {title}" title="Delete {title}"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>{/if}
