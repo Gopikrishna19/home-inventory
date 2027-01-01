@@ -78,7 +78,11 @@ Point your DuckDNS domain at the server's LAN IP, uncomment the HTTPS lines in `
 
 Caddy serves `https://<DOMAIN>` on ports 80 and 443 (HTTP redirects to HTTPS), and the app's own port is no longer published. The certificate comes from Let's Encrypt through a DNS challenge, so no port forwarding is needed. The first start can take a few minutes; check `docker compose logs caddy` if it fails.
 
-Keep the server on your own network. PWA installation is not implemented yet.
+Keep the server on your own network.
+
+### Install the app
+
+On Android, open the app over HTTPS in Chrome. Open the browser menu and choose **Install app**, or **Add to Home screen** followed by **Install**. The installed app still needs a connection to your server.
 
 ## Checks
 
