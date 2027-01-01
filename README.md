@@ -18,9 +18,9 @@
 <p align="center">
   <a href="#features">Features</a> ·
   <a href="#start-the-app">Start the app</a> ·
-  <a href="#back-up-and-restore-by-file">Backups</a> ·
+  <a href="#usage">Usage</a> ·
   <a href="#set-up-https-with-duckdns-optional">HTTPS</a> ·
-  <a href="#use-it-on-a-phone">Phone</a>
+  <a href="#back-up-and-restore-by-file">Backups</a>
 </p>
 
 ![A phone showing a Pantry card after reading an NFC tag, next to NFC and QR labels on a kitchen shelf](docs/hero.jpg)
@@ -28,18 +28,12 @@
 ## Features
 
 - **Organize:** group items into cabinets and doors, with quantities and placement notes. Items at zero show as out of stock.
-- **Add quickly:** type an item and press Enter, or paste a list with one item per line, up to 100 at a time.
-- **Find and move:** search item names and notes, or select several items and move them together.
-- **Label:** print a QR code or write an NFC tag for a cabinet or door. Scan it in the app to jump there, or to move selected items there.
+- **Add quickly:** type items one after another, or paste a whole list.
+- **Find and move:** search item names and notes, or move several items together.
+- **Label:** stick a QR code or NFC tag on a cabinet or door, and scan it to jump there.
 - **Control access:** people sign in with passkeys, and you approve, decline, or revoke them on the Admin page.
 - **Back up:** download and upload the database, or back it up to [Google Drive](#set-up-google-drive-backups-optional).
 - **Install on a phone:** add it to the home screen like an app. It still needs a connection to your server.
-
-> [!IMPORTANT]
-> **Passkeys, NFC scanning and writing, and camera scanning require HTTPS or localhost.** To use those features on a phone, serve the app over HTTPS using your own reverse proxy or the optional [DuckDNS setup](#set-up-https-with-duckdns-optional). NFC also requires Chrome on Android.
-
-> [!WARNING]
-> Do not expose the HTTP port directly to the internet.
 
 ## Start the app
 
@@ -92,6 +86,64 @@ With Node.js, your inventory is stored in `server/prisma/home-inventory.db`. Wit
 Run the same command you started the app with. With Node.js, stop the running app first with Ctrl+C. With Docker, the app is briefly unavailable.
 
 The scripts pull the latest code only in a Git clone. A ZIP download is just rebuilt, so use Git if you want upgrades.
+
+## Usage
+
+> [!NOTE]
+> A handheld device with a camera and NFC gives the best experience, but neither is required: you can browse, search, add, and move items by hand. Passkeys, NFC, and camera scanning need HTTPS or localhost, so other devices need [HTTPS](#set-up-https-with-duckdns-optional). NFC also needs Chrome on Android.
+
+1. Choose **Add cabinet**, then **Add door** if you need more than one list.
+2. Type an item and press Enter, or paste a list with one item per line, up to 100 at a time.
+3. Click a list's title to print a QR label or write an NFC tag. The first list's label is for the cabinet; the others are for their doors.
+4. Scan a label with the scan button inside the app to jump to that spot. A phone's camera app will not open it.
+5. To move items, select them and choose **Move**, then pick or scan the destination.
+
+### On a handheld device
+
+> [!NOTE]
+> **Written for Android.** NFC is not available to web apps on iOS, but if you only use QR codes, the same steps should work with Safari on iPhone and iPad. This has not been tested.
+
+Open the app's HTTPS address in Chrome on your device and choose **Request access**. Approve the request in **Admin → Users**, then sign in with the passkey.
+
+- **Synced passkey:** if you save it in Google Password Manager, your other devices signed in to the same account can use it without another request.
+- **Device passkey:** if you save it only on the device, request and approve access on each device.
+
+Passkeys are tied to the exact hostname: when changing from `localhost` to any other hostname, request and approve access again at the new address.
+
+To install the app, use Chrome's **Install app**, or **Add to Home screen** and then **Install**. In Safari, use **Share → Add to Home Screen**. The app still needs a connection to your server.
+
+## Set up HTTPS with DuckDNS (optional)
+
+> [!TIP]
+> DuckDNS is one option; any HTTPS reverse proxy and hostname can be used. The DuckDNS setup needs Docker, so with Node.js, use your own proxy: forward requests to the app on port 3000, preserve the original host, and use a certificate your devices trust.
+
+> [!WARNING]
+> Do not expose the HTTP port directly to the internet.
+
+This option uses DuckDNS and Caddy to provide HTTPS on your home network. It requires Docker Compose 2.24.4 or newer and access to ports 80 and 443 on the Docker host. Keep the server on your own network; no router port forwarding is required for the DNS certificate challenge.
+
+1. Sign in at [duckdns.org](https://www.duckdns.org/), create a subdomain, and note your DuckDNS token.
+2. In DuckDNS, set that subdomain's IP address to the **local network IP of the machine running Docker**, such as `192.168.1.10`. Use an address that stays the same on your network.
+3. Open the app's `.env` and uncomment or add these lines, replacing the example values:
+
+   ```dotenv
+   COMPOSE_FILE=compose.yaml:compose.duckdns.yaml
+   DOMAIN=your-name.duckdns.org
+   DUCKDNS_TOKEN=your-duckdns-token
+   ```
+
+   Keep your `ADMIN_PASSWORD` line too. Protect `.env`: it contains your password and DuckDNS token.
+
+4. Recreate the containers:
+
+   ```sh
+   docker compose up -d
+   ```
+
+5. On a device on your home network, open `https://your-name.duckdns.org`. The first certificate can take a few minutes. If it does not come up, check `docker compose logs caddy` and confirm the hostname resolves to your server's local IP.
+
+> [!NOTE]
+> If upgrading a setup that already uses `COMPOSE_FILE=compose.yaml:compose.https.yaml`, change that line to `COMPOSE_FILE=compose.yaml:compose.duckdns.yaml` before starting Compose again.
 
 ## Back up and restore by file
 
@@ -150,47 +202,6 @@ The app creates a `home-inventory.db` file in My Drive and updates that file. Ke
 If the Drive backup has changed or its history is unknown, uploads pause. In **Admin → Backup**, choose **Back up now** to replace the Drive copy with the server inventory, or **Restore from Drive** to replace the server inventory with the Drive copy. Read the confirmation before proceeding. If Drive cannot be checked, reconnect or retry the check first.
 
 To recover on a server with no database, use the same Google client and account on the recovery screen, then restart the app.
-
-## Set up HTTPS with DuckDNS (optional)
-
-This option uses DuckDNS and Caddy to provide HTTPS on your home network. It requires Docker Compose 2.24.4 or newer and access to ports 80 and 443 on the Docker host. Keep the server on your own network; no router port forwarding is required for the DNS certificate challenge.
-
-1. Sign in at [duckdns.org](https://www.duckdns.org/), create a subdomain, and note your DuckDNS token.
-2. In DuckDNS, set that subdomain's IP address to the **local network IP of the machine running Docker**, such as `192.168.1.10`. Use an address that stays the same on your network.
-3. Open the app's `.env` and uncomment or add these lines, replacing the example values:
-
-   ```dotenv
-   COMPOSE_FILE=compose.yaml:compose.duckdns.yaml
-   DOMAIN=your-name.duckdns.org
-   DUCKDNS_TOKEN=your-duckdns-token
-   ```
-
-   Keep your `ADMIN_PASSWORD` line too. Protect `.env`: it contains your password and DuckDNS token.
-
-4. Recreate the containers:
-
-   ```sh
-   docker compose up -d
-   ```
-
-5. On a device on your home network, open `https://your-name.duckdns.org`. The first certificate can take a few minutes. If it does not come up, check `docker compose logs caddy` and confirm the hostname resolves to your server's local IP.
-
-> [!NOTE]
-> If upgrading a setup that already uses `COMPOSE_FILE=compose.yaml:compose.https.yaml`, change that line to `COMPOSE_FILE=compose.yaml:compose.duckdns.yaml` before starting Compose again.
-
-## Use it on a phone
-
-> [!TIP]
-> The DuckDNS setup above is one option; any HTTPS reverse proxy and hostname can be used. For your own proxy, forward requests to the app on port 3000 and preserve the original host. Use a certificate trusted by the phone.
-
-Once HTTPS is working, open the app's HTTPS address in Chrome on each Android device and choose **Request access**. Approve each request in **Admin → Users**, then sign in with the device's passkey. Passkeys are tied to the exact hostname: when changing from `localhost` to any other hostname, request and approve access again at the new address.
-
-To install the app, use Chrome's **Install app**, or **Add to Home screen** and then **Install**. The app still needs a connection to your server.
-
-Scan QR labels with the scan button inside the app. A phone's camera app will not open them.
-
-> [!NOTE]
-> **iPhone and iPad are untested.** NFC is not available there. QR scanning should work, but it has not been tried.
 
 ## License
 
