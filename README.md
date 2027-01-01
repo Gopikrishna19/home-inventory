@@ -1,8 +1,47 @@
-# Home Inventory
+<p align="center">
+  <img src="client/public/logo.svg" alt="" width="96" height="96">
+</p>
 
-A self-hosted, online-only app for keeping track of household items. Google Drive backups and DuckDNS HTTPS are optional.
+<h1 align="center">Home Inventory</h1>
 
-## 1. Start the app
+<p align="center">
+  Know what you have and where it is.<br>
+  A self-hosted, online-only app for keeping track of household items.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-315c48" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Node.js-24-315c48" alt="Node.js 24">
+  <img src="https://img.shields.io/badge/Docker-Compose-315c48" alt="Docker Compose">
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#start-the-app">Start the app</a> ·
+  <a href="#back-up-and-restore-by-file">Backups</a> ·
+  <a href="#set-up-https-with-duckdns-optional">HTTPS</a> ·
+  <a href="#use-it-on-a-phone">Phone</a>
+</p>
+
+![A phone showing a Pantry card after reading an NFC tag, next to NFC and QR labels on a kitchen shelf](docs/hero.jpg)
+
+## Features
+
+- **Organize:** group items into cabinets and doors, with quantities and placement notes. Items at zero show as out of stock.
+- **Add quickly:** type an item and press Enter, or paste a list with one item per line, up to 100 at a time.
+- **Find and move:** search item names and notes, or select several items and move them together.
+- **Label:** print a QR code or write an NFC tag for a cabinet or door. Scan it in the app to jump there, or to move selected items there.
+- **Control access:** people sign in with passkeys, and you approve, decline, or revoke them on the Admin page.
+- **Back up:** download and upload the database, or back it up to [Google Drive](#set-up-google-drive-backups-optional).
+- **Install on a phone:** add it to the home screen like an app. It still needs a connection to your server.
+
+> [!IMPORTANT]
+> **Passkeys, NFC scanning and writing, and camera scanning require HTTPS or localhost.** To use those features on a phone, serve the app over HTTPS using your own reverse proxy or the optional [DuckDNS setup](#set-up-https-with-duckdns-optional). NFC also requires Chrome on Android.
+
+> [!WARNING]
+> Do not expose the HTTP port directly to the internet.
+
+## Start the app
 
 Download the app with Git, or use **Code → Download ZIP** on GitHub and unzip it:
 
@@ -27,35 +66,53 @@ Then start the app with **either** Node.js or Docker:
 
 | | Command | Requires |
 |---|---|---|
-| Node.js | `./upgrade.sh` | [Node.js](https://nodejs.org/) 24 on macOS, Linux, or Windows (WSL) |
+| Node.js | `./upgrade.sh` | [Node.js](https://nodejs.org/) 24 |
 | Docker | `./upgrade-docker.sh` | [Docker Compose](https://docs.docker.com/get-docker/) |
 
-The same command starts the app the first time and upgrades it later. On Windows, run the Docker script from Git Bash or WSL. With Node.js, the app runs in the foreground, so leave it running.
+With Node.js, the app runs in the foreground, so leave it running.
+
+> [!NOTE]
+> Both commands are shell scripts. Run them on macOS, Linux, or Windows with WSL.
 
 ### First-time setup
 
-1. On the server, open [http://localhost:3000](http://localhost:3000). On the **Inventory recovery** screen, sign in with your master password, choose **Start a new inventory**, and confirm. Only do this for a new inventory; if you have a backup to recover, restore it instead.
+1. On the server, open [http://localhost:3000](http://localhost:3000). It shows **Inventory recovery** because there is no database yet. Sign in with your master password and choose **Start a new inventory**. If you have a backup, [restore it](#back-up-and-restore-by-file) instead.
 2. Restart the app. With Node.js, press Ctrl+C and run `./upgrade.sh` again. With Docker, run `docker compose restart inventory`.
 3. Open the app again. Choose **Request access**, enter a name, and create a passkey. Open **Admin**, sign in with the master password, and approve that request under **Users**. Return to the inventory and sign in with the passkey.
 
 ### Your data
 
-With Node.js, your inventory is stored in `server/prisma/home-inventory.db`. With Docker, it is stored in the `inventory-data` volume: `docker compose down` keeps it, but **`docker compose down -v` deletes it**.
+With Node.js, your inventory is stored in `server/prisma/home-inventory.db`. With Docker, it is stored in the `inventory-data` volume.
+
+> [!CAUTION]
+> `docker compose down` keeps your data, but **`docker compose down -v` deletes it**.
 
 ### Upgrading
 
-Run the same command again from the app directory. In a Git clone it pulls the latest code first; a ZIP download is only rebuilt, so use Git if you want upgrades.
+Run the same command you started the app with. With Node.js, stop the running app first with Ctrl+C. With Docker, the app is briefly unavailable.
 
-- **Node.js:** stop the running app with Ctrl+C, then run `./upgrade.sh`.
-- **Docker:** run `./upgrade-docker.sh`. The app is briefly unavailable, and your data volume is kept.
+The scripts pull the latest code only in a Git clone. A ZIP download is just rebuilt, so use Git if you want upgrades.
 
-**Passkeys, NFC scanning and writing, and camera scanning require HTTPS or localhost.** To use those features on a phone, serve the app over HTTPS using your own reverse proxy or the optional DuckDNS setup. Do not expose the HTTP port directly to the internet.
+## Back up and restore by file
 
-## 2. Set up Google Drive backups (optional)
+In **Admin → Backup**, under **Manual backup**, you can download a copy of the database or upload a previously downloaded copy. Uploading replaces the server inventory after validation and confirmation; the server keeps a rollback copy. The upload limit defaults to 128 MiB and can be changed in **Backup settings**. Larger uploads require more server memory.
 
-The app requests Google's `drive.file` permission to manage its own backup file, not general access to your Drive. Use one inventory per Google account and OAuth client; simultaneous writers can overwrite each other's backups.
+If the server's database is missing, the recovery screen can restore a downloaded database or a [Google Drive backup](#set-up-google-drive-backups-optional). After recovery, restart the app.
+
+> [!IMPORTANT]
+> Keep database copies and the server's `google-credentials.json` private.
+
+## Set up Google Drive backups (optional)
+
+The app requests Google's `drive.file` permission to manage its own backup file, not general access to your Drive.
+
+> [!WARNING]
+> Use one inventory per Google account and OAuth client; simultaneous writers can overwrite each other's backups.
 
 ### Create a Google OAuth client
+
+> [!NOTE]
+> You create and control this Google app yourself, so you are responsible for its privacy: who can use it, what data it handles, and any privacy policy or verification Google requires.
 
 1. Sign in to the [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
 2. Go to **APIs & Services → Library**, search for **Google Drive API**, and enable it.
@@ -68,10 +125,17 @@ The app requests Google's `drive.file` permission to manage its own backup file,
    http://localhost:3000/api/google/callback
    ```
 
-   For an HTTPS deployment, use your app's address instead, for example `https://inventory.example.com/api/google/callback`. Include the port if your address uses one. The scheme, host, port, and path must match exactly; do not add a trailing slash. If you use multiple addresses, add a redirect URI for each.
+   For an HTTPS deployment, use your app's address instead. For example:
+
+   ```text
+   https://inventory.example.com/api/google/callback
+   ```
+
+   Include the port if your address uses one. The scheme, host, port, and path must match exactly; do not add a trailing slash. If you use multiple addresses, add a redirect URI for each.
 
 7. Create the client and copy its **Client ID** and **Client secret**. Keep the secret private.
 
+> [!NOTE]
 > Google OAuth apps in **Testing** can have refresh tokens expire after seven days, requiring you to reconnect. Publishing to production may require Google verification.
 
 ### Connect and back up
@@ -85,11 +149,9 @@ The app creates a `home-inventory.db` file in My Drive and updates that file. Ke
 
 If the Drive backup has changed or its history is unknown, uploads pause. In **Admin → Backup**, choose **Back up now** to replace the Drive copy with the server inventory, or **Restore from Drive** to replace the server inventory with the Drive copy. Read the confirmation before proceeding. If Drive cannot be checked, reconnect or retry the check first.
 
-Under **Manual backup**, you can download a database copy without Google or upload a previously downloaded copy. Uploading replaces the server inventory after validation and confirmation; the server keeps a rollback copy. The upload limit defaults to 128 MiB and can be changed in **Backup settings**. Larger uploads require more server memory.
+To recover on a server with no database, use the same Google client and account on the recovery screen, then restart the app.
 
-If the server's database is missing, the recovery screen can restore a downloaded database, or reconnect using the same Google client and account and restore the Drive backup. After recovery, restart the app. Keep database copies and the server's `google-credentials.json` private.
-
-## 3. Set up HTTPS with DuckDNS (optional)
+## Set up HTTPS with DuckDNS (optional)
 
 This option uses DuckDNS and Caddy to provide HTTPS on your home network. It requires Docker Compose 2.24.4 or newer and access to ports 80 and 443 on the Docker host. Keep the server on your own network; no router port forwarding is required for the DNS certificate challenge.
 
@@ -113,12 +175,23 @@ This option uses DuckDNS and Caddy to provide HTTPS on your home network. It req
 
 5. On a device on your home network, open `https://your-name.duckdns.org`. The first certificate can take a few minutes. If it does not come up, check `docker compose logs caddy` and confirm the hostname resolves to your server's local IP.
 
-If upgrading a setup that already uses `COMPOSE_FILE=compose.yaml:compose.https.yaml`, change that line to `COMPOSE_FILE=compose.yaml:compose.duckdns.yaml` before starting Compose again.
+> [!NOTE]
+> If upgrading a setup that already uses `COMPOSE_FILE=compose.yaml:compose.https.yaml`, change that line to `COMPOSE_FILE=compose.yaml:compose.duckdns.yaml` before starting Compose again.
 
-### Using a phone
+## Use it on a phone
 
-The DuckDNS setup above is one option; any HTTPS reverse proxy and hostname can be used. For your own proxy, forward requests to the app on port 3000 and preserve the original host. Use a certificate trusted by the phone.
+> [!TIP]
+> The DuckDNS setup above is one option; any HTTPS reverse proxy and hostname can be used. For your own proxy, forward requests to the app on port 3000 and preserve the original host. Use a certificate trusted by the phone.
 
 Once HTTPS is working, open the app's HTTPS address in Chrome on each Android device and choose **Request access**. Approve each request in **Admin → Users**, then sign in with the device's passkey. Passkeys are tied to the exact hostname: when changing from `localhost` to any other hostname, request and approve access again at the new address.
 
 To install the app, use Chrome's **Install app**, or **Add to Home screen** and then **Install**. The app still needs a connection to your server.
+
+Scan QR labels with the scan button inside the app. A phone's camera app will not open them.
+
+> [!NOTE]
+> **iPhone and iPad are untested.** NFC is not available there. QR scanning should work, but it has not been tried.
+
+## License
+
+[MIT](LICENSE)
